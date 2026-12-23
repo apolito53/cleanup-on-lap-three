@@ -1,84 +1,59 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-export const colors = [
-  0xff6b10, 0x00cdec, 0xbf63ff, 0xb2e225, 0xff3968, 0xffc521, 0x3571fc, 0xe752ba, 0x08b381, 0xe63217,
-  0x7785a9, 0x86efac,
-];
-export const ink = 0x172342,
-  rubber = 0x172032,
-  milk = 0xfffbeb,
-  steel = 0xa4bed2;
-export const { sin, cos, PI, abs, max, min } = Math,
-  clamp = (v, a, b) => Math.max(a, Math.min(v, b)),
-  mix = (a, b, f) => a + (b - a) * f;
-export const vec = (...p) => new T.Vector3(...p);
-const matte = new T.MeshPhongMaterial({ vertexColors: true, shininess: 21, specular: 0x19191b });
-const plain = new T.MeshLambertMaterial({ vertexColors: true });
-export function group(parent, x = 0, y = 0, z = 0) {
-  const g = new T.Group();
-  if (parent) parent.add(g);
-  g.position.set(x, y, z);
-  return g;
-}
-const cube = new T.BoxGeometry(),
-  oval = new T.SphereGeometry(1, 14, 10),
-  pipe = new T.CylinderGeometry(1, 1, 1, 10),
-  block = new T.SphereGeometry(1, 8, 6);
-function shade(geo, c) {
-  let col = new T.Color(c),
-    n = geo.attributes.position.count,
-    a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) col.toArray(a, i * 3);
-  geo.setAttribute('color', new T.BufferAttribute(a, 3));
-  return geo;
-}
-export function part(g, geo, c, x, y, z, w = 1, h = 1, l = 1) {
-  let m = new T.Mesh(shade(geo.clone(), c), matte);
-  m.position.set(x, y, z);
-  m.scale.set(w, h, l);
-  g.add(m);
-  return m;
-}
-export const ball = (g, c, x, y, z, w, h = w, l = w) => part(g, oval, c, x, y, z, w, h, l),
-  bead = (g, c, x, y, z, w, h = w, l = w) => part(g, block, c, x, y, z, w, h, l),
-  box = (g, c, x, y, z, w, h, l) => part(g, cube, c, x, y, z, w, h, l),
-  cyl = (g, c, x, y, z, r, h) => part(g, pipe, c, x, y, z, r, h, r),
-  cone = (g, c, x, y, z, r, h, r2 = 0) => part(g, new T.CylinderGeometry(r2, r, h, 12), c, x, y, z);
-export function link(m, a, b, r) {
-  const d = b.clone().sub(a);
-  m.position.copy(a).lerp(b, 0.5);
-  m.scale.set(r, d.length(), r);
-  m.quaternion.setFromUnitVectors(vec(0, 1, 0), d.normalize());
-  return m;
-}
-export const bar = (g, c, a, b, r) => link(cyl(g, c, 0, 0, 0, 1, 1), vec(...a), vec(...b), r);
-export function bake(g, lit = true) {
-  const parts = [];
-  g.updateWorldMatrix(true, true);
-  const back = g.matrixWorld.clone().invert();
-  g.traverse((o) => {
-    if (!o.isMesh) return;
-    let a = o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(back, o.matrixWorld));
-    parts.push(a);
-  });
-  if (!parts.length) return g;
-  const joined = mergeGeometries(parts);
-  g.clear();
-  g.add(new T.Mesh(joined, lit ? matte : plain));
-  joined.computeBoundingSphere();
-  return g;
-}
-export function lights(s) {
-  s.add(new T.HemisphereLight(0xfffcff, 0xa2bbe5, 1.92));
-  let sun = new T.DirectionalLight(0xfff2d9, 2.05);
-  sun.position.set(8, 16, 7);
-  s.add(sun);
-  let rim = new T.DirectionalLight(0xc1efff, 1.53);
-  rim.position.set(-4, 5, -10);
-  s.add(rim);
-}
-function cart(parent, C) {
-  const frame = group(parent),
+import {
+  colors,
+  ink,
+  rubber,
+  milk,
+  steel,
+  sin,
+  PI,
+  abs,
+  max,
+  min,
+  clamp,
+  mix,
+  vec,
+  group,
+  part,
+  ball,
+  bead,
+  box,
+  cyl,
+  cone,
+  link,
+  bar,
+  bake,
+} from './shapes.js';
+import { gravy } from './pets/gravy.js';
+import { brisket } from './pets/brisket.js';
+import { maxwell, remi } from './pets/cats.js';
+import { buddy } from './pets/buddy.js';
+import { moose, pepper, gaara, theo, milo, potato, beavis } from './pets/felines.js';
+import { mira } from './pets/mira.js';
+export * from './shapes.js';
+
+const drivers = {
+  gravy,
+  brisket,
+  maxwell,
+  remi,
+  moose,
+  mira,
+  pepper,
+  gaara,
+  theo,
+  milo,
+  buddy,
+  potato,
+  beavis,
+};
+// Only the paint depends on the grid slot. Share the baked geometry across
+// the gallery, the race and every rematch, independently of the pet riding it.
+const frames = new Map();
+export function cartTemplate(id) {
+  const C = colors[id % colors.length];
+  if (frames.has(C)) return frames.get(C);
+  const frame = group(),
     red = 0xe92724;
   box(frame, ink, 0, 0.29, 0.15, 1.16, 0.12, 2.12);
   box(frame, steel, 0, 0.37, 0.18, 1.12, 0.058, 2.06);
@@ -150,7 +125,9 @@ function cart(parent, C) {
   for (let k of [-1, 1])
     box(frame, milk, k * 0.09, 0.94, -1.19, 0.24, 0.072, 0.03).rotation.z = -k * 0.62;
   bake(frame);
-  return frame;
+  const mesh = frame.children[0].removeFromParent();
+  frames.set(C, mesh);
+  return mesh;
 }
 export function goose(parent) {
   const g = group(parent),
@@ -234,45 +211,64 @@ function face(parent, C) {
     box(h, ink, (i - 1) * 0.099, 0.212, 0.558, 0.051, 0.067, 0.02).rotation.z = 0.35;
   return bake(h);
 }
-export function rig(parent, id = 0) {
+export function rig(parent, id = 0, pet) {
   const root = group(parent),
     body = group(root, 0, 0.35, 0),
     lean = group(body, 0, -0.35, 0),
     C = colors[id % colors.length];
-  cart(lean, C);
+  const frame = cartTemplate(id).clone();
+  lean.add(frame);
   let hip = group(lean),
     coat = group(hip),
-    head = face(hip, C);
-  ball(coat, 0x373347, 0, 0, 0, 0.317, 0.23, 0.292);
-  ball(coat, C, 0, 0.204, -0.092, 0.357, 0.35, 0.297);
-  ball(coat, ink, 0, 0.419, -0.139, 0.312, 0.081, 0.248);
-  for (let i = -2; i <= 2; i++)
-    for (let j = 0; j < 2; j++)
-      box(
-        coat,
-        (i + j) % 2 ? ink : milk,
-        i * 0.079,
-        0.188 + j * 0.072,
-        0.207 - 0.009 * i * i,
-        0.082,
-        0.074,
-        0.022,
-      );
+    animal = Object.hasOwn(drivers, pet) ? drivers[pet](hip, coat) : null,
+    head = animal?.head ?? face(hip, C),
+    sleeve = animal?.sleeve ?? C;
+  if (!animal) {
+    ball(coat, 0x373347, 0, 0, 0, 0.317, 0.23, 0.292);
+    ball(coat, C, 0, 0.204, -0.092, 0.357, 0.35, 0.297);
+    ball(coat, ink, 0, 0.419, -0.139, 0.312, 0.081, 0.248);
+    for (let i = -2; i <= 2; i++)
+      for (let j = 0; j < 2; j++)
+        box(
+          coat,
+          (i + j) % 2 ? ink : milk,
+          i * 0.079,
+          0.188 + j * 0.072,
+          0.207 - 0.009 * i * i,
+          0.082,
+          0.074,
+          0.022,
+        );
+  }
   bake(coat);
   let limbs = [],
     tail = [],
     jets = [];
   for (let k of [-1, 1]) {
-    let leg = cyl(lean, 0x35354a, 0, 0, 0, 1, 1),
-      shin = cyl(lean, ink, 0, 0, 0, 1, 1);
-    let knee = bead(lean, 0x35354a, 0, 0, 0, 0.115),
-      upper = cyl(lean, C, 0, 0, 0, 1, 1),
-      arm = cyl(lean, C, 0, 0, 0, 1, 1),
-      elbow = ball(lean, C, 0, 0, 0, 0.125),
-      hand = ball(lean, rubber, 0, 0, 0, 0.133, 0.135, 0.124);
+    let leg = cyl(lean, animal?.fur ?? 0x35354a, 0, 0, 0, 1, 1),
+      shin = cyl(lean, animal?.fur ?? ink, 0, 0, 0, 1, 1);
+    let knee = bead(lean, animal?.fur ?? 0x35354a, 0, 0, 0, 0.115),
+      upper = cyl(lean, sleeve, 0, 0, 0, 1, 1),
+      arm = cyl(lean, sleeve, 0, 0, 0, 1, 1),
+      elbow = ball(lean, sleeve, 0, 0, 0, 0.125),
+      hand = group(lean);
+    const paw = animal?.forepaw?.(k) ?? animal?.paw ?? rubber;
+    ball(hand, paw, 0, 0, 0, 0.133, 0.135, 0.124);
+    if (animal) {
+      for (let j = -1; j <= 1; j++) bead(hand, paw, j * 0.072, 0.01, -0.088, 0.052, 0.085, 0.064);
+    }
+    if (animal?.toe && k < 0)
+      for (const j of [-1, 0, 1])
+        bead(hand, animal.toe, j * 0.072, -0.017, -0.129, 0.038, 0.04, 0.03);
+    if (animal?.cuff) ball(hand, animal.cuff, 0, 0.061, 0.035, 0.135, 0.096, 0.113);
+    bake(hand);
     let boot = group(lean, k * 0.257, 0.512, 0.879 + 0.032 * k);
-    ball(boot, ink, 0, 0.016, -0.025, 0.15, 0.104, 0.207);
-    box(boot, milk, 0, -0.045, -0.022, 0.24, 0.053, 0.335);
+    ball(boot, animal?.paw ?? ink, 0, 0.016, -0.025, 0.15, 0.104, 0.207);
+    if (animal) {
+      for (let j = -1; j <= 1; j++)
+        bead(boot, animal.toe ?? animal.paw, j * 0.078, 0, -0.168, 0.058, 0.08, 0.076);
+    } else box(boot, milk, 0, -0.045, -0.022, 0.24, 0.053, 0.335);
+    if (animal?.cuff) ball(boot, animal.cuff, 0, 0.06, 0.017, 0.142, 0.09, 0.14);
     bake(boot);
     limbs.push({ k, boot, leg, shin, knee, upper, arm, elbow, hand });
     let fire = group(lean, k * 0.732, 0.46, 0.898);
@@ -281,22 +277,23 @@ export function rig(parent, id = 0) {
     bake(fire);
     jets.push(fire);
   }
-  for (let i = 0; i < 8; i++)
-    tail.push(
-      ball(
-        lean,
-        i < 7 && Math.floor(i / 1.47) % 2 == 0 ? 0x9090a0 : 0x282840,
-        0,
-        0,
-        0,
-        0.125 + 0.067 * sin(i * 0.447),
-        0.129 + 0.062 * sin(i * 0.447),
-        0.159,
-      ),
-    );
+  if (!animal)
+    for (let i = 0; i < 8; i++)
+      tail.push(
+        ball(
+          lean,
+          i < 7 && Math.floor(i / 1.47) % 2 == 0 ? 0x9090a0 : 0x282840,
+          0,
+          0,
+          0,
+          0.125 + 0.067 * sin(i * 0.447),
+          0.129 + 0.062 * sin(i * 0.447),
+          0.159,
+        ),
+      );
   const bird = goose(lean);
   bird.g.position.set(0, 0.858, -0.4);
-  return { root, body, lean, hip, head, limbs, tail, jets, bird };
+  return { root, body, lean, frame, hip, head, limbs, tail, jets, bird, animal, pet };
 }
 // Normalized independent action phases. Preparation, weight shift, extension, snatch, recoil and recovery.
 function beat(t, points) {
@@ -330,6 +327,7 @@ export function pose(
     jet = false,
     flail = 0,
     spill = 2,
+    glance = 0,
   } = {},
 ) {
   let a = beat(reach, [
@@ -397,7 +395,11 @@ export function pose(
   ]);
   let over = Math.max(0, lift);
   let bounce = sin(t * 16) * speed * 0.013 + sin(t * 5) * 0.009;
-  r.body.rotation.set(0.042 * power + launch - 0.091 * w, turn * -0.21, -bank * 0.13 - 0.051 * a * side);
+  r.body.rotation.set(
+    0.042 * power + launch - 0.091 * w,
+    turn * -0.21,
+    -bank * 0.13 - 0.051 * a * side,
+  );
   r.body.position.y = 0.35 + min(0, bounce) - abs(bank) * 0.017 - 0.05 * hop;
   r.hip.position.set(
     turn * 0.112 + side * a * 0.217,
@@ -419,6 +421,13 @@ export function pose(
     -turn * 0.25 - side * headDelay * 0.579 + 0.366 * flail,
     turn * 0.11 + 0.087 * headDelay * side - 0.213 * flail,
   );
+  const peek = glance * (1 - over);
+  if (r.animal) {
+    // The shoulders lead the look back. Keep the paws anchored on the handle.
+    r.hip.rotation.y += peek * 0.64;
+    h.rotation.y += peek * 1.48;
+    r.animal.animate(t, speed, abs(peek), max(air, over));
+  }
   r.hip.updateMatrix();
   for (let { k, boot, leg, knee, shin, upper, elbow, arm, hand } of r.limbs) {
     boot.position.set(
@@ -467,7 +476,11 @@ export function pose(
   });
   r.bird.g.visible = goosed > 0;
   if (goosed) {
-    r.bird.g.position.set(0, goosed > 1 ? 2.45 + 0.035 * sin(t * 18) : 0.875, goosed > 1 ? 0.67 : -0.39);
+    r.bird.g.position.set(
+      0,
+      goosed > 1 ? 2.45 + 0.035 * sin(t * 18) : 0.875,
+      goosed > 1 ? 0.67 : -0.39,
+    );
     r.bird.g.rotation.y = goosed > 1 ? PI + 0.31 * sin(6 * t) : 0.35;
     r.bird.flap(t);
   }

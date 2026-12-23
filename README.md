@@ -16,6 +16,12 @@ Choose **Change track** on the title screen, then hit **Quick race** or **Split 
 
 In multiplayer the host selects a track in the lobby. Between races, choose **Room → Change track** and start again with the same invite. The replay always uses the track you just raced.
 
+## Meet the pets
+
+Choose **Pets** from the title screen. Page through the portraits with the chevrons to meet Gravy, Brisket, Maxwell, Remi, Moose, Mira, Mr. Pepper, Gaara, Theo, Milo, Buddy, Potato and Beavis. Drag a portrait or use the arrow keys to turn the cart. Tap or press Enter to switch views. **Race the pets** puts you and all thirteen pets on your selected track. Restarts and rematches keep the field size. Open the game with a pet link such as `#pet-buddy`, `#pet-potato` or `#pet-beavis` to start in the gallery with that pet beside you for your first pet race. Online rooms still support up to 12 racers.
+
+The pets drive the first available bot carts in every mode. They use the usual bot decisions and share the same rules for grabs, items and collisions. The race host picks the lineup once, so everyone sees the same drivers through the finish and replay. The race seed rotates the starting order. Regular solo, split-screen and room races keep their usual grid size. Only pets with an open bot seat join. A full human grid stays human.
+
 ## Run a local copy
 
 From a checkout, run `npm ci` and `npm run build` first. Open **Cleanup-on-Lap-Three.html** in a browser with WebGL 2. The art, music, game engine and sound effects are all in that file. If the page opens in a file previewer, download it and open the local copy in a browser.

@@ -41,6 +41,7 @@ async function buildClient(file, hosted) {
       fs.readFileSync('src/previews/' + id + '.webp', 'base64'),
     )
     .replace('@@COURSE_CSS@@', () => fs.readFileSync('src/courses.css', 'utf8'))
+    .replace('@@PETS@@', () => fs.readFileSync('src/pets/showroom.css', 'utf8'))
     .replace('@@PARTY@@', () => fs.readFileSync('src/party.css', 'utf8'))
     .replace('@@TITLE@@', () => fs.readFileSync('title.webp', 'base64'))
     .replace('@@RACE@@', () => fs.readFileSync('Race.ttf', 'base64'))

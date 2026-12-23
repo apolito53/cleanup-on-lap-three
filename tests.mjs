@@ -18,6 +18,9 @@ import {
   panicTime,
 } from './src/race.js';
 import { awards } from './src/awards.js';
+import { tint } from './src/hud.js';
+import { rig, pose } from './src/cast.js';
+import { pets, localSeed } from './src/rivals.js';
 
 const step = (g, n, mask = []) => {
   for (let i = 0; i < n; i++) advance(g, mask);
@@ -460,4 +463,147 @@ check('three concurrent courses finish independently with route-aware snapshots'
     assert.ok(g.end && g.end < 110 && g.rs[0].done && g.rs[1].done);
     assert.ok(g.rs.every((r) => Number.isFinite(r.s + r.x + r.v)));
   });
+});
+
+check('pets occupy only open CPU seats, keep unique names and survive tape playback', () => {
+  for (const count of [1, 2, 3, 4, 5, 6, 12]) {
+    const g = newRace(filed(count), 41);
+    const locals = g.rs.slice(0, count),
+      bots = g.rs.slice(count);
+    assert.ok(locals.every((r) => !r.pet && !r.bot));
+    assert.ok(bots.every((r) => r.bot));
+    const roster = bots.filter((r) => r.pet).map((r) => r.pet);
+    assert.equal(roster.length, Math.min(pets.length, bots.length));
+    assert.equal(new Set(roster).size, roster.length);
+    if (bots.length >= pets.length)
+      assert.deepEqual(new Set(roster), new Set(pets.map((pet) => pet.id)));
+    assert.deepEqual(newRace(filed(count), 41).rs, g.rs);
+    const tape = new Replay();
+    g.t = 0;
+    for (let i = 0; i < 170; i++) {
+      advance(g);
+      tape.record(g, [], [0]);
+    }
+    assert.ok(bots.every((r) => r.s > 0));
+    for (const q of [snapshot(g), ...tape.buffer, ...tape.best.frames]) {
+      assert.deepEqual(
+        q.rs.filter((r) => r.pet).map((r) => r.pet),
+        roster,
+      );
+    }
+  }
+  assert.notEqual(newRace(filed(5), 42).rs[5].pet, newRace(filed(5), 41).rs[5].pet);
+  for (const [seed, pet] of pets.entries()) {
+    assert.equal(newRace(['You'], seed).rs[1].pet, pet.id);
+    assert.equal(newRace(filed(5), seed).rs[5].name, pet.name);
+  }
+  const collision = newRace(
+    ['Gravy', 'gravy 2', 'BRISKET', 'Maxwell', 'remi', 'MR. PEPPER'],
+    0,
+    12,
+  ).rs;
+  assert.equal(new Set(collision.map((r) => r.name.toLowerCase())).size, collision.length);
+  assert.equal(collision[0].pet, undefined);
+  assert.deepEqual(
+    collision.slice(6).map((r) => r.pet),
+    pets.slice(0, 6).map((p) => p.id),
+  );
+  assert.deepEqual(
+    collision.slice(6).map((r) => r.name),
+    ['Gravy 3', 'Brisket 2', 'Maxwell 2', 'Remi 2', 'Moose', 'Mira'],
+  );
+  assert.equal(newRace(['MR. PEPPER'], 6).rs[1].name, 'Mr. Pepper 2');
+});
+
+check(
+  'Buddy starts beside the player from his gallery link with his white paw on the right',
+  () => {
+    for (const random of [0, 0.94, 1 - Number.EPSILON]) {
+      const seed = localSeed('buddy', random);
+      assert.equal(seed, seed >>> 0);
+      const [player, buddy] = newRace(['You'], seed, 12).rs;
+      assert.ok(buddy.bot);
+      assert.equal(buddy.pet, 'buddy');
+      assert.equal(buddy.s, player.s);
+      assert.equal(buddy.x, -player.x);
+      assert.equal(localSeed('unknown', random), localSeed(undefined, random));
+    }
+    const a = rig(null, 1, 'buddy');
+    const red = (k) =>
+      a.limbs.find((l) => l.k === k).hand.children[0].geometry.attributes.color.getX(0);
+    assert.ok(red(1) > 0.9 && red(-1) < 0.1);
+  },
+);
+
+check('the new gallery links seat either cat beside you and keep the field legible', () => {
+  for (const id of ['potato', 'beavis']) {
+    const { rs } = newRace(['You'], localSeed(id, 0.9), pets.length + 1);
+    assert.equal(rs[1].pet, id);
+    assert.equal(rs[1].s, rs[0].s);
+    assert.equal(new Set(rs.slice(1).map((r) => r.pet)).size, pets.length);
+    const paint = rs.map((_, i) => tint(i));
+    assert.ok(paint.every((c) => /^#[0-9a-f]{6}$/.test(c)));
+    assert.equal(new Set(paint).size, rs.length);
+  }
+});
+
+check('the full pet field races on every course and keeps its identities through checkout', () => {
+  const roster = new Set(pets.map((p) => p.id));
+  for (const road of courses) {
+    const g = newRace(['You'], 4, pets.length + 1, road.id);
+    assert.equal(g.rs.length, roster.size + 1);
+    assert.equal(g.rs[0].bot, false);
+    assert.ok(g.rs.slice(1).every((r) => r.bot));
+    for (let i = 0; i < 60 * 130 && !g.end; i++) advance(g);
+    assert.ok(g.end && g.rs[0].done);
+    const rivals = snapshot(g).rs.slice(1);
+    assert.deepEqual(new Set(rivals.map((r) => r.pet)), roster);
+    assert.ok(rivals.every((r) => Number.isFinite(r.x + r.s + r.v) && r.s > 0));
+  }
+});
+
+check('each pet has a distinct 3D driver and keeps its grip during the countdown and grabs', () => {
+  assert.ok(!rig(null, 1).animal);
+  assert.ok(!rig(null, 1, 'unknown').animal);
+  const models = new Set();
+  for (const { id } of pets) {
+    const cart = rig(null, 1, id);
+    assert.ok(cart.animal);
+    const meshes = [];
+    cart.head.traverse((node) => {
+      if (node.isMesh) {
+        const points = node.geometry.attributes.position.array;
+        assert.ok(points.every(Number.isFinite));
+        meshes.push(points.join(','));
+      }
+    });
+    assert.ok(meshes.length);
+    models.add(meshes.join('|'));
+    for (const side of [-1, 1]) {
+      for (const [t, args] of [
+        [-2, { glance: side }],
+        [0.96, { reach: 0.4, speed: 0.9, side }],
+        [1.3, { speed: 1, spill: 0.32, slam: 0.32 }],
+        [2.5, { air: 1, goosed: 2, flail: -1 }],
+      ]) {
+        pose(cart, t, args);
+        cart.root.updateMatrixWorld();
+        cart.root.traverse((part) => assert.ok(part.matrixWorld.elements.every(Number.isFinite)));
+        const planted = cart.limbs.find((limb) => limb.k !== side);
+        assert.deepEqual(planted.hand.position.toArray(), [-side * 0.463, 1.421, 0.543]);
+      }
+    }
+  }
+  assert.equal(models.size, pets.length);
+});
+
+check('cart frames share only immutable geometry and retain their grid colours', () => {
+  const a = rig(null, 1, 'milo'),
+    b = rig(null, 1, 'theo'),
+    other = rig(null, 3, 'milo');
+  assert.notEqual(a.frame, b.frame);
+  assert.equal(a.frame.geometry, b.frame.geometry);
+  assert.notEqual(a.frame.geometry, other.frame.geometry);
+  assert.equal(a.frame.parent, a.lean);
+  assert.equal(b.frame.parent, b.lean);
 });

@@ -8,7 +8,7 @@ const ink = '#081635',
   blue = '#51f3fe',
   orange = '#ff6c17',
   rose = '#ff4162';
-export const tint = (i) => '#' + colors[i].toString(16).padStart(6, '0');
+export const tint = (i) => '#' + colors[i % colors.length].toString(16).padStart(6, '0');
 export function clock(seconds) {
   let s = max(0, seconds);
   return (
@@ -223,13 +223,13 @@ function tags(c, q, r, cam, w, h, target) {
     if (b === r) continue;
     let d = diff(b.s - r.s);
     if (d < -0.9 || d > 24) continue;
-    let p = at(b.s, b.x, 2.55 + b.y + (b.bird ? 0.74 : 0));
+    let p = at(b.s, b.x, (b.pet ? 2.86 : 2.55) + b.y + (b.bird ? 0.74 : 0));
     a.set(p.x, p.y, p.z).project(cam);
     let x = (a.x + 1) * w * 0.5,
       y = (1 - a.y) * h * 0.5;
     if (x < 22 || x > w - 22 || y < 83 || y > h * 0.79 || (d < 2 && abs(x - w * 0.5) < 63))
       continue;
-    let aim = b === target && r.grabCD <= 0.03;
+    let aim = q.t >= 0 && b === target && r.grabCD <= 0.03;
     let txt = aim ? 'GRAB!' : b.name;
     let bar = min(124, 14 + txt.length * 8.6);
     pad(
