@@ -1,0 +1,14 @@
+# Dependencies, generated clients and room host
+node_modules/
+dist/
+Cleanup-on-Lap-Three.html
+Motion-Study.html
+serve.cjs
+
+# Local development
+.vercel/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
