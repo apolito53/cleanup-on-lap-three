@@ -1,0 +1,574 @@
+/* The receipt and the staff citations share a single sheet on wider screens. */
+#panel.receipt {
+  width: min(1020px, 96vw);
+  padding: clamp(18px, 3.6vmin, 30px);
+  background: linear-gradient(150deg, #14345f, #0b2346 55%);
+}
+.receipt h2 {
+  padding-right: 0;
+}
+.checkout {
+  display: grid;
+  grid-template-columns: 0.93fr 1.2fr;
+  gap: clamp(14px, 2.6vw, 32px);
+}
+.checkout section {
+  min-width: 0;
+}
+.checkout .eyebrow {
+  font-size: clamp(11px, 1.22vw, 15px);
+  margin: 0.45em 0;
+}
+.score td:nth-child(2) {
+  max-width: 0;
+  width: 42%;
+}
+.score td:nth-child(2) div {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.score td,
+.score th {
+  padding: 4px 7px;
+  white-space: nowrap;
+}
+.score td {
+  font-size: clamp(14px, 1.4vw, 17px);
+}
+.checkout footer {
+  border-top: 2px dashed #6b97bd;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 9px 0 3px;
+  padding-top: 7px;
+  text-transform: uppercase;
+  font: 24px/1.08 Race;
+  color: var(--gold);
+}
+.checkout footer b {
+  font: 29px/1 Race;
+}
+.stats {
+  color: #c7e4ff;
+  font-size: 14px;
+}
+.honours {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.prize {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 3px #031631;
+  color: var(--ink);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: stamp 0.23s var(--delay) backwards ease-out;
+}
+.prize:first-child {
+  background: #ffda49;
+}
+.prize:after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  border-style: solid;
+  border-width: 0 19px 19px 0;
+  border-color: transparent var(--accent) transparent transparent;
+}
+.prize header {
+  font: clamp(18px, 2.15vw, 23px) / 1 Race;
+  text-transform: uppercase;
+}
+.prize div {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font-size: clamp(12px, 1.33vw, 14.5px);
+}
+.prize b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.prize strong {
+  color: #164575;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.prize small {
+  display: block;
+  color: #3a526c;
+  font-size: clamp(11px, 1.13vw, 13px);
+  line-height: 1.23;
+}
+.prize:first-child small {
+  color: #513315;
+}
+.podium .action {
+  min-width: 22%;
+  font-size: clamp(21px, 2.65vw, 30px);
+}
+.podium .mini {
+  flex: 1;
+  font-size: clamp(18px, 2vw, 23px);
+}
+#panel #error:empty {
+  display: none;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-4deg) scale(1.15);
+  }
+  to {
+    transform: rotate(0) scale(1);
+  }
+}
+#panel.room {
+  width: min(650px, 96vw);
+}
+.invite {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin: 6px 0 24px;
+}
+.invite label {
+  flex: 1;
+  min-width: 0;
+}
+.invite input {
+  min-width: 0;
+  font-size: 15px;
+}
+.roster {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 9px 0 16px;
+}
+.roster div {
+  background: #183a64;
+  border-radius: 7px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 14px;
+  gap: 5px;
+  white-space: nowrap;
+  color: #aac9e7;
+}
+.roster b {
+  color: white;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.roster strong {
+  color: var(--gold);
+  font-size: 13px;
+  margin-left: auto;
+}
+.roster svg {
+  color: #5cfacb;
+}
+.roster .dot {
+  flex-shrink: 0;
+  margin-right: 1px;
+}
+.proxChoice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  background: #17385e;
+  border: 1px solid #436388;
+  border-radius: 11px;
+  cursor: pointer;
+  margin-top: 15px;
+}
+.proxChoice span {
+  flex: 1;
+}
+.proxChoice b {
+  color: white;
+  font-size: 16px;
+}
+.proxChoice small {
+  display: block;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.proxChoice svg {
+  font-size: 20px;
+}
+.proxChoice:has(:checked) svg {
+  color: #64ffd3;
+}
+#voiceDefault {
+  appearance: none;
+  flex: 0 0 46px;
+  width: 46px;
+  height: 26px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 16px;
+  background: #071932;
+  box-shadow: inset 0 0 0 1px #a6c5df;
+  cursor: pointer;
+}
+#voiceDefault::after {
+  content: '';
+  display: block;
+  background: white;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+#voiceDefault:checked {
+  background: #64ffd3;
+  box-shadow: none;
+}
+#voiceDefault:checked::after {
+  background: var(--ink);
+  transform: translateX(20px);
+}
+#voiceDefault:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-height: 520px) {
+  .proxChoice {
+    padding: 7px 12px;
+    margin-top: 10px;
+  }
+  #panel:has(#voiceDefault) .stack {
+    gap: 8px;
+    margin-top: 10px;
+  }
+  #panel:has(#voiceDefault) p {
+    margin: 5px 0;
+  }
+}
+.micbox {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  border-top: 1px solid #385777;
+  padding-top: 15px;
+  margin-top: 14px;
+}
+#micInfo {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #c4dff6;
+}
+#micToggle[aria-pressed='true'],
+#radio.live #talk {
+  background: #64ffd3;
+  color: #081833;
+  border-color: #091736;
+}
+#radio {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  pointer-events: none;
+}
+#talk {
+  pointer-events: auto;
+  touch-action: none;
+  white-space: nowrap;
+  padding: 0.35em 0.58em;
+  background: #0a1f3deb;
+  box-shadow: none;
+  font-size: 19px;
+}
+#speakers {
+  font-size: 14px;
+  padding: 5px 9px;
+  color: #74ffdc;
+  background: #071a38ea;
+  border-radius: 8px;
+  white-space: nowrap;
+  max-width: 16vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#speakers:empty {
+  display: none;
+}
+@media (max-width: 910px) {
+  .checkout {
+    gap: 13px;
+  }
+  .honours {
+    gap: 7px;
+  }
+  .prize {
+    padding: 10px 8px;
+  }
+  .prize header {
+    letter-spacing: -0.025em;
+  }
+  .score td,
+  .score th {
+    padding: 3px 4px;
+  }
+  .stats {
+    font-size: 12px;
+  }
+  .podium {
+    gap: 9px;
+  }
+  .podium .action {
+    padding: 0.24em 0.55em;
+  }
+  .podium .mini {
+    padding: 0.3em 0.55em;
+  }
+}
+@media (max-width: 735px) {
+  .checkout {
+    display: flex;
+    flex-direction: column;
+  }
+  .honours {
+    margin-top: 8px;
+  }
+  .checkout .eyebrow {
+    font-size: 13px;
+  }
+  .prize header {
+    font-size: 20px;
+  }
+  .prize div {
+    font-size: 14px;
+  }
+  .prize small {
+    font-size: 13px;
+  }
+  .podium {
+    position: sticky;
+    bottom: -18px;
+    margin: 10px -12px -14px;
+    padding: 9px 12px 14px;
+    background: #0b2346fa;
+    z-index: 2;
+  }
+  .podium .action {
+    flex-basis: 42%;
+    min-height: 40px;
+  }
+  .score td {
+    font-size: 15px;
+  }
+  #radio {
+    top: 9px;
+    left: 45%;
+  }
+  #talk {
+    min-height: 33px;
+    font-size: 16px;
+  }
+  #radio {
+    flex-direction: column;
+  }
+  #speakers {
+    max-width: 31vw;
+  }
+}
+@media (max-width: 565px) {
+  .invite {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px;
+  }
+  .invite label {
+    order: 3;
+    grid-column: 1/3;
+  }
+  .roster {
+    grid-template-columns: 1fr;
+  }
+  .micbox {
+    gap: 11px;
+  }
+  .micbox button {
+    font-size: 18px;
+  }
+  #micInfo {
+    font-size: 13px;
+  }
+  .prize {
+    padding: 9px;
+    gap: 4px;
+  }
+  .prize header {
+    font-size: 18px;
+  }
+  .prize div {
+    align-items: start;
+    flex-direction: column;
+    font-size: 13px;
+    gap: 1px;
+  }
+  .prize b {
+    max-width: 100%;
+  }
+  .prize small {
+    font-size: 12px;
+  }
+  .score td {
+    font-size: 14px;
+  }
+  .score td:first-child {
+    font-size: 19px;
+  }
+  .score th {
+    font-size: 11px;
+  }
+  .checkout footer {
+    font-size: 20px;
+  }
+  .checkout footer b {
+    font-size: 24px;
+  }
+  .podium .mini {
+    min-height: 34px;
+    font-size: 17px;
+  }
+  #radio {
+    top: 10.5%;
+    left: 0;
+    transform: none;
+    align-items: start;
+    margin-left: 10px;
+  }
+  #talk {
+    font-size: 16px;
+    min-height: 36px;
+  }
+}
+@media (max-height: 600px) and (min-width: 736px) {
+  .prize {
+    padding: 7px 8px;
+    gap: 3px;
+  }
+  .prize header {
+    font-size: 18px;
+  }
+  .prize small {
+    font-size: 11px;
+  }
+  .honours {
+    margin-top: 6px;
+  }
+  .score td {
+    padding: 2px 5px;
+  }
+  .checkout footer {
+    font-size: 20px;
+  }
+  .checkout footer b {
+    font-size: 22px;
+  }
+  .receipt .row {
+    margin-top: 13px;
+  }
+  .receipt h2 {
+    font-size: 35px;
+  }
+  .receipt .eyebrow {
+    font-size: 12px;
+    margin: 2px 0;
+  }
+  .podium .action {
+    min-height: 37px;
+    font-size: 21px;
+  }
+  #talk {
+    font-size: 16px;
+    min-height: 30px;
+  }
+  #radio {
+    top: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prize,
+  #panel {
+    animation: none;
+  }
+}
+#switchCam {
+  position: absolute;
+  left: 50%;
+  bottom: 1.8%;
+  translate: -50% 0;
+  background: #102447f2;
+  z-index: 3;
+  font-size: clamp(15px, 2.5vmin, 22px);
+  min-height: 30px;
+  touch-action: none;
+}
+@media (min-width: 736px) {
+  .crowded .score {
+    border-spacing: 0 2px;
+  }
+  .crowded .score td {
+    padding-top: 1px;
+    padding-bottom: 1px;
+    font-size: clamp(13px, 1.98vh, 16px);
+  }
+  .crowded .score td:first-child {
+    font-size: clamp(15px, 2.65vh, 22px);
+  }
+  .podium {
+    position: sticky;
+    bottom: -16px;
+    background: #0b2346fa;
+    z-index: 1;
+    padding: 7px;
+    margin-bottom: -7px;
+    border-radius: 12px;
+  }
+}
+@media (max-height: 510px) and (min-width: 736px) {
+  .crowded h2 {
+    font-size: 26px;
+  }
+  .crowded .score {
+    border-spacing: 0 1px;
+  }
+  .crowded .score td {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .crowded .stats {
+    font-size: 11px;
+  }
+  .crowded .checkout footer {
+    padding-top: 3px;
+    margin-top: 3px;
+  }
+  .crowded .row {
+    margin-top: 5px;
+  }
+}

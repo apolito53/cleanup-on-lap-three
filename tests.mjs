@@ -1,0 +1,398 @@
+// Headless regressions for the same fixed-step simulation used by local and LAN play.
+import assert from 'node:assert/strict';
+import {
+  newRace,
+  advance,
+  rank,
+  snapshot,
+  near,
+  at,
+  diff,
+  L,
+  END,
+  edge,
+  KEY,
+  obstacles,
+  objX,
+  panicTime,
+} from './src/race.js';
+import { awards } from './src/awards.js';
+
+const step = (g, n, mask = []) => {
+  for (let i = 0; i < n; i++) advance(g, mask);
+};
+const filed = (n) => Array.from({ length: n }, (_, i) => 'P' + (i + 1));
+function lineup(n = 2) {
+  const g = newRace(filed(n), 123, n);
+  g.t = 0;
+  return g;
+}
+function check(name, fn) {
+  fn();
+  console.log('ok', name);
+}
+check('countdown and track seam stay continuous', () => {
+  const g = newRace(['P1', 'P2']);
+  let orig = snapshot(g);
+  step(g, 180, [KEY.ITEM, KEY.GRAB]);
+  assert.deepEqual(g.rs, orig.rs);
+  assert.deepEqual(g.events, []);
+  assert.deepEqual(at(-5), at(L - 5));
+  assert.equal(diff(L + 2), 2);
+  assert.equal(diff(-L - 2), -2);
+});
+check('goose bounces back to sender even after a closer rival appears', () => {
+  let g = lineup(3),
+    [giver, victim, third] = g.rs;
+  third.s = 24;
+  advance(g, [KEY.ITEM]);
+  assert.equal(victim.sender, 0);
+  assert.equal(giver.geese, 1);
+  assert.ok(victim.bird > 3);
+  advance(g, [0, KEY.HONK]);
+  assert.equal(giver.bird, 0, 'short cooldown on the receiving end');
+  step(g, 36);
+  third.s = victim.s + 0.1;
+  advance(g, [0, KEY.HONK]);
+  assert.equal(victim.bird, 0);
+  assert.ok(giver.bird > 2);
+  assert.equal(giver.sender, 1);
+  assert.equal(victim.geese, 0, 'a return is not a new bird');
+  assert.equal(third.bird, 0);
+  assert.equal(g.events.at(-1).type, 'pass');
+  step(g, 36);
+  victim.s += 96;
+  third.s += 96;
+  advance(g, [KEY.HONK]);
+  assert.equal(giver.bird, 0, 'the horn still shoos the bird when alone');
+});
+check('grab has a windup, steals on contact, and misses a dodging rival', () => {
+  const g = lineup(),
+    [a, b] = g.rs;
+  assert.equal(near(g, a), b);
+  advance(g, [KEY.GRAB]);
+  step(g, 10);
+  assert.equal(a.steals, 0);
+  assert.equal(b.item, 1);
+  step(g, 12);
+  assert.equal(a.steals, 1);
+  assert.equal(a.item, 1);
+  assert.equal(b.item, 0);
+  assert.ok(b.spin);
+  assert.ok(a.boost);
+  const miss = lineup();
+  advance(miss, [KEY.GRAB]);
+  miss.rs[1].x = 7;
+  step(miss, 25);
+  assert.equal(miss.rs[0].steals, 0);
+  assert.ok(miss.events.some((e) => e.type === 'miss'));
+});
+check('all eight items activate once per press, with no long-distance harassment', () => {
+  const effects = ['bird', 'lock', 'pull', 'wrong', 'chute', 'mag', 'bees', 'shot'];
+  for (let i = 0; i < 8; i++) {
+    let g = lineup(),
+      [a, b] = g.rs;
+    a.item = i;
+    b.s = a.s + 4;
+    advance(g, [KEY.ITEM]);
+    assert.ok((a[effects[i]] || b[effects[i]]) > 0, effects[i]);
+    a.item = i;
+    advance(g, [KEY.ITEM]);
+    assert.equal(a.item, i);
+    assert.equal(a.uses, 1);
+  }
+  let g = lineup(),
+    [a, b] = g.rs;
+  b.s = 90;
+  advance(g, [KEY.ITEM]);
+  assert.equal(b.bird, 0);
+  assert.ok(a.boost > 0);
+});
+check('a fully charged drift rewards its release', () => {
+  let g = lineup(1),
+    a = g.rs[0];
+  a.v = 24;
+  step(g, 22, [KEY.RIGHT | KEY.DRIFT]);
+  assert.ok(a.charge > 0.37);
+  advance(g);
+  assert.ok(a.boost > 0);
+  assert.equal(a.charge, 0);
+});
+check('a late airborne trick lands cleanly and a finish in the air still settles', () => {
+  const g = lineup(2),
+    [a, b] = g.rs;
+  a.s = 15;
+  b.s = -4;
+  Object.assign(a, { y: 2.6, vy: 1.25, air: 1 });
+  advance(g, [KEY.DRIFT]);
+  assert.ok(a.stunt);
+  let max = 0;
+  for (let i = 0; i < 65; i++) {
+    advance(g);
+    max = Math.max(max, a.flip);
+  }
+  assert.ok(max > 0.92);
+  assert.equal(a.style, 1);
+  assert.equal(a.y, 0);
+  Object.assign(a, { s: END - 0.04, v: 34, item: 7 });
+  advance(g, [KEY.ITEM]);
+  assert.ok(a.done && a.y > 0);
+  step(g, 80);
+  assert.equal(a.air, 0);
+  assert.equal(a.y, 0);
+});
+check('a wreck lasts all three laps and a later tap does not repeat an old spin', () => {
+  const g = lineup(1),
+    p = g.rs[0],
+    stack = obstacles.find((o) => o.type === 'stack');
+  for (let lap = 0; lap < 3; lap++) {
+    Object.assign(p, { s: stack.s + lap * L - 0.5, x: stack.x, v: 23, spin: 1 });
+    advance(g);
+    assert.equal(p.smash, 1);
+    assert.equal(p.damage, 48);
+    assert.ok(g.broken[stack.id]);
+    if (!lap) assert.equal(p.spin, 0);
+  }
+});
+check('photo finish is sorted by subframe crossing time, independent of array order', () => {
+  const g = lineup(3),
+    [a, b, c] = g.rs;
+  for (let p of [a, b, c]) p.v = 30;
+  a.s = END - 0.38;
+  b.s = END - 0.1;
+  c.s = END - 0.25;
+  advance(g);
+  assert.deepEqual(g.finish, [1, 2, 0]);
+  assert.deepEqual(
+    rank(g).map((p) => p.id),
+    g.finish,
+  );
+  const old = snapshot(g);
+  advance(g);
+  assert.deepEqual(snapshot(g), old);
+});
+function complete(players, seed) {
+  const g = newRace(filed(players), seed);
+  let grabs = 0,
+    laps = 0;
+  for (let i = 0; i < 9000 && !g.end; i++) {
+    const input = Array.from({ length: players }, (_, n) => {
+      let j = i + 29 * n;
+      return (
+        (Math.sin(j * 0.044) > 0 ? KEY.RIGHT : KEY.LEFT) |
+        KEY.GRAB |
+        (j % 50 > 5 ? KEY.DRIFT : 0) |
+        (j % 37 === 1 ? KEY.HONK : 0) |
+        (j % 19 === 0 ? KEY.ITEM : 0)
+      );
+    });
+    const prev = g.serial;
+    advance(g, input);
+    for (let j = g.events.length - 1; j >= 0 && g.events[j].n > prev; j--) {
+      const e = g.events[j];
+      if (e.id === 0 && e.type === 'grab') grabs++;
+      if (e.id === 0 && e.type === 'lap') laps++;
+    }
+    for (const p of g.rs) {
+      assert.ok(Number.isFinite(p.s + p.v + p.y + p.vy + p.u));
+      assert.ok(Math.abs(p.x) <= edge);
+      assert.ok(p.y >= 0);
+    }
+  }
+  assert.ok(g.end > 35 && g.end < 140);
+  assert.equal(laps, 2);
+  assert.ok(grabs > 0);
+  assert.equal(g.finish.length, new Set(g.finish).size);
+  for (const [i, id] of g.finish.entries()) assert.equal(g.rs[id].place, i + 1);
+  for (const p of g.rs.slice(0, players)) assert.ok(p.done > 0);
+  assert.ok(g.events.length <= 40);
+  return snapshot(g);
+}
+check('fixed-seed solo is deterministic and the player can win', () => {
+  const g = complete(1, 739);
+  assert.deepEqual(complete(1, 739), g);
+  assert.ok([g, complete(1, 1478), complete(1, 2217)].some((g) => g.rs[0].place === 1));
+});
+check('split-screen pair and twelve-player pileup complete all three laps', () => {
+  complete(2, 851);
+  complete(12, 65536);
+});
+
+import { Replay, sample } from './src/replay.js';
+check('the first goose exchange, smash and mop hit are reproducible in the highlight reel', () => {
+  const world = newRace(['You'], 5),
+    tape = new Replay();
+  let serial = 0;
+  while (world.t < 6.5) {
+    const t = world.t,
+      mask =
+        (t >= 0.28 && t < 0.48 ? KEY.ITEM : 0) |
+        (t >= 1.075 && t < 1.44 ? KEY.GRAB : 0) |
+        (t > 1.4 && t < 1.9 ? KEY.RIGHT | KEY.DRIFT : 0) |
+        (t >= 3 && t < 3.3 ? KEY.HONK : 0);
+    advance(world, [mask]);
+    const events = world.events.filter((e) => e.n > serial);
+    serial = world.serial;
+    tape.record(world, events, [0]);
+  }
+  assert.equal(tape.best.title, 'RETURN TO SENDER!');
+  assert.equal(tape.history.filter((e) => e.type === 'pass').length, 3);
+  assert.ok(tape.history.some((e) => e.id === 0 && e.type === 'wham' && e.label === 'MOPPED!'));
+  assert.ok(tape.history.some((e) => e.id === 0 && e.type === 'smash'));
+  const before = sample(tape.best.frames, tape.best.at - 0.04),
+    after = sample(tape.best.frames, tape.best.at + 0.06);
+  assert.ok(before.rs[0].bird > 0 && after.rs[0].bird === 0 && after.rs[1].bird > 0);
+  assert.ok(sample(tape.best.frames, 3.54).rs[0].spill < 0.29);
+  assert.ok(tape.best.frames.at(-1).t - tape.best.frames[0].t > 3.16);
+});
+
+check('a half-second horn dodge is visible, shared, and expires on both patrols', () => {
+  for (const [kind, bill] of [
+    ['cleaner', 89],
+    ['lift', 220],
+  ]) {
+    const o = obstacles.find((p) => p.type === kind);
+    function approach(distance) {
+      const g = lineup(1);
+      g.t = 0.12;
+      const v = 26.65;
+      Object.assign(g.rs[0], {
+        s: o.s - distance,
+        v,
+        x: Math.max(-7.8, Math.min(7.8, objX(o, g.t + distance / v))),
+      });
+      advance(g, [KEY.HONK]);
+      return g;
+    }
+    const g = approach(12);
+    step(g, 20);
+    const p = g.rs[0],
+      e = g.panics[o.id];
+    assert.ok(e && e.type === 'panic' && e.o === o.id && e.id === p.id);
+    assert.ok(p.boost && p.dodges === 1 && !p.damage && !p.warn);
+    assert.ok(g.events.every((e) => e.type !== 'wham'));
+    const wire = JSON.parse(JSON.stringify(snapshot(g, g.serial)));
+    assert.equal(wire.events.length, 0);
+    assert.equal(objX(o, e.t, e), e.x);
+    assert.equal(objX(o, e.t + 0.29, wire.panics[o.id]), e.x + 4.4 * e.dir);
+    assert.ok(Math.abs(objX(o, e.t + 0.29, e)) <= edge);
+    assert.equal(objX(o, e.t + panicTime + 0.001, e), objX(o, e.t + panicTime + 0.001));
+    step(g, 78);
+    assert.ok(!g.panics[o.id]);
+    assert.equal(p.dodges, 1);
+    // Holding the key or mashing again during cooldown does not extend the skill window.
+    const early = approach(17);
+    step(early, 25);
+    step(early, 17, [KEY.HONK]);
+    assert.ok(!early.rs[0].dodges);
+    assert.equal(early.rs[0].damage, bill);
+    assert.ok(early.events.some((e) => e.type === 'wham'));
+    const clear = approach(10);
+    clear.rs[0].x = kind === 'lift' ? -6 : 6;
+    step(clear, 26);
+    assert.ok(!clear.rs[0].dodges && !clear.rs[0].damage);
+  }
+});
+
+check('the player who actually rams another cart gets the collision credit', () => {
+  for (let initiator of [0, 1]) {
+    const g = lineup();
+    const r = g.rs[initiator],
+      other = g.rs[1 - initiator];
+    r.x = 0;
+    r.u = 15;
+    other.x = 1.67;
+    advance(g);
+    assert.equal(r.collisions, 1);
+    assert.equal(other.collisions, 0);
+    assert.equal(g.events.at(-1).id, r.id);
+    const chase = lineup();
+    Object.assign(chase.rs[initiator], { s: -2.27, x: 0, v: 33 });
+    Object.assign(chase.rs[1 - initiator], { s: 0, x: 0, v: 14 });
+    advance(chase);
+    assert.equal(chase.rs[initiator].collisions, 1);
+    assert.equal(chase.rs[1 - initiator].collisions, 0);
+  }
+});
+check('a single airborne record persists across shorter flights and the finish', () => {
+  const g = lineup(1),
+    r = g.rs[0];
+  r.item = 7;
+  advance(g, [KEY.ITEM]);
+  step(g, 88);
+  assert.ok(r.airtime > 1.16 && r.airtime < 1.25);
+  const record = r.airtime;
+  Object.assign(r, { y: 0.1, vy: 3, air: 1 });
+  step(g, 26);
+  assert.equal(r.airtime, record);
+});
+check('awards survive the network, prioritize friends, credit ties and drop empty categories', () => {
+  const g = newRace(['P1', 'P2'], 25);
+  const [a, b, bot] = g.rs;
+  assert.deepEqual(awards(g), []);
+  Object.assign(a, { place: 2, done: 62 });
+  Object.assign(b, { place: 1, done: 61 });
+  Object.assign(bot, {
+    place: 3,
+    done: 64,
+    damage: 3000,
+    collisions: 40,
+    steals: 99,
+    airtime: 6,
+    geese: 50,
+  });
+  assert.deepEqual(
+    awards(g).map((x) => x.title),
+    ['Employee of the Month'],
+  );
+  Object.assign(a, { damage: 48, collisions: 1, steals: 3, airtime: 0.95 });
+  Object.assign(b, { damage: 89, collisions: 2, steals: 3, airtime: 1.2, geese: 1 });
+  const cards = awards(g);
+  assert.deepEqual(
+    cards.map((x) => x.id),
+    [0, 1, 1, 1, 1, 1],
+  );
+  assert.equal(cards[0].value, '$48');
+  assert.ok(cards[2].value.includes('tie'));
+  assert.equal(cards[3].value, '1 goose');
+  assert.equal(cards[5].value, '$89');
+  assert.deepEqual(awards(JSON.parse(JSON.stringify(snapshot(g)))), cards);
+  const solo = newRace(['Solo'], 7);
+  solo.rs[0].steals = solo.rs[1].steals = 1;
+  assert.equal(awards(solo).find((a) => a.title === 'Petty Theft').id, 0);
+});
+
+check('a honk, a getaway and an immediate mop crash share one tape in the right order', () => {
+  const g = newRace(['You'], 160),
+    rp = new Replay();
+  let serial = 0;
+  while (g.t < 9) {
+    const t = g.t;
+    advance(g, [
+      (t > 1 && t < 1.72 ? 16 : 0) | (t > 1.61 && t < 2.14 ? 9 : 0) | (t > 5.21 && t < 5.32 ? 64 : 0),
+    ]);
+    rp.record(
+      g,
+      g.events.filter((e) => e.n > serial),
+      [0],
+    );
+    serial = g.serial;
+  }
+  const { title, payoff, setup, at, frames } = rp.best;
+  assert.equal(title, 'FORKLIFT FRIGHT!');
+  assert.equal(payoff, 'THE MOP DISAGREES.');
+  assert.ok(at - setup > 0.65 && at - setup < 0.85);
+  assert.ok(frames[0].t < setup - 1.74 && frames.at(-1).t > at + 1.4);
+  assert.ok(frames.every((v, i) => i === 0 || v.t > frames[i - 1].t));
+});
+
+check('the only finisher can win a trophy and immediately lose it to HR', () => {
+  const g = newRace(['Snax', 'Snack Tax', 'Last Place'], 11);
+  Object.assign(g.rs[0], { done: 71.22, place: 4, damage: 1356 });
+  g.rs[1].damage = 1149;
+  g.rs[2].damage = 1060;
+  const [employee, liability] = awards(g);
+  assert.equal(employee.id, liability.id);
+  assert.match(employee.detail, /Only one/);
+  assert.match(liability.detail, /trophy back/);
+});

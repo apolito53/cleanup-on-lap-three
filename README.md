@@ -1,0 +1,96 @@
+# Cleanup on Lap Three!
+
+Race a rocket-powered shopping cart through **Wholesale Warfare**, a three-lap supermarket circuit. The store provides the cart. You provide the liability.
+
+## Play online
+
+Open the deployed game, choose **Race room**, enter a name and click **Create room**. Share the invite from the lobby. Your friends can open it in a browser, pick a name and choose **Join room**. Start when everyone is in. Proximity chat defaults on and uses push-to-talk. Hold **V** or the mic button after allowing microphone access.
+
+## Run a local copy
+
+From a checkout, run `npm ci` and `npm run build` first. Open **Cleanup-on-Lap-Three.html** in a browser with WebGL 2. The art, music, game engine and sound effects are all in that file. If the page opens in a file previewer, download it and open the local copy in a browser.
+
+- **Quick race** puts you on the grid with five bots.
+- **Split screen** puts two players and four bots in the same race. Use one keyboard or connect controllers. With one controller, the keyboard drives player one and the pad drives player two.
+- **Race room** supports 2–12 racers. On one Wi-Fi network, the host extracts this folder and runs `node serve.cjs` with Node.js 20 or newer. Open the printed address, create a room, then copy its invite. See [ROOM.md](ROOM.md) for network help or your own HTTPS host.
+
+## Optional self-hosting for different houses
+
+To use your own temporary link, only the host needs to download the kit or build the game.
+
+1. Extract this kit. Install [Node.js](https://nodejs.org/) 20 or newer and [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/). Check that `cloudflared --version` works in a new terminal.
+2. In the game folder, run `node serve.cjs --friends`. This starts the game on loopback and requests a temporary, public HTTPS test address from Cloudflare. Nothing opens automatically when you run the regular local host.
+3. Open the printed HTTPS address. Give the tunnel a few seconds to connect. Choose **Race room**, enter a name and click **Create room**.
+4. Choose **Copy link** in the lobby and send that link to your friends. It includes the four-character code. Each friend opens it, picks a name and selects **Join room**. You can start with two racers.
+5. Leave the terminal running until everyone is done. Press **Ctrl+C** to close the tunnel and game host.
+
+Anyone who gets the public test address can reach the game. For an email-restricted test with cloudflared 2026.9.2 or newer, include every permitted address, including your own, after the flag. Replace these examples with the actual addresses.
+
+```sh
+node serve.cjs --friends host@example.com friend@example.com
+```
+
+Cloudflare handles the tunnel and the email challenge. Game traffic and optional voice travel through the provider and the host. See [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) for access controls and limitations. If an existing cloudflared configuration interferes, use the HTTPS reverse proxy path in [ROOM.md](ROOM.md). These temporary links are for playtesting. For persistent hosting, use a server you control.
+
+### Proximity chat and spectating
+
+Proximity chat defaults to on. Allow microphone access when you enter a room, then hold **V** or the on-screen mic during a race. You can turn chat off before joining or anytime in the room. The browser remembers your choice for that host. Nearby voices pan and shift in pitch as carts pass. Muting sound silences both directions. The room menu lets you disable voice and release the mic. Clips exclude voice. Use HTTPS or localhost for the microphone. See [VOICE.md](VOICE.md) for details.
+
+Finish early and the camera follows another human racer. Press **C** or **Next cart** to switch when several friends are still racing. You can talk to other carts near your own at checkout. The camera doesn't move your microphone.
+
+## Drive
+
+The cart accelerates automatically and follows the course. Steer for the inside of bends. The blue arrows boost you and the red ones launch you.
+
+| Action | Player one | Player two | Gamepad |
+| --- | --- | --- | --- |
+| Steer | A / D | Left / right arrows | Left stick |
+| Brake | S | Down arrow | Left trigger |
+| Drift | Space | Shift | A |
+| Grab | E | K | B |
+| Use item | Q | J | X |
+| Honk | W | I or up arrow | Y |
+| Pause local race | Escape | Escape | Start |
+
+Touch buttons appear for a single player on a touchscreen. The pause menu includes a lighter graphics setting. A room race keeps running while its menu is open.
+
+Hold drift through a turn and release to boost. Drift off a ramp for a flip. Follow another cart closely to gain speed. When the yellow grab prompt appears, reach across and steal their item. They get your old one. You can hold grab to try again as carts come into reach.
+
+Empty your basket before crossing a floating bag. A goose on your helmet is transferable. Wait for the honk prompt, then send it straight back. Honk in the last half-second before a floor cleaner or forklift hits you to make it jump and earn a boost. That trick needs 1.25 seconds to recharge. Take out a tomato display and the whole field gets a clear path on the next lap.
+
+## Save the evidence
+
+At checkout, the store itemizes each cart’s damage. Six staff awards cover the cleanest finish, collisions, thefts, geese, airtime and the biggest repair bill. In multiplayer only humans compete for the awards. An empty category stays off the receipt.
+
+**Security cam** plays a mishap from a second angle at half speed. Local races keep a highlight involving a local player. Race rooms automatically show everyone the same incident. **Replay for all** lets the host run it again. Guests can watch a private repeat. **Save clip** records the replay with its game effects. The download uses WebM or MP4, depending on what the browser can record. If the browser blocks the first download, select **Download clip**. Keep this tab in front through the replay. Starting another race discards the current replay.
+
+## Work on the game
+
+After building, the standalone game and local room host run without installing packages. For source changes, use Node.js 20 or newer and run the following from this directory.
+
+```sh
+npm ci
+npm run build
+npm test
+node server-test.mjs
+node friends-test.mjs
+node hosted-test.mjs
+```
+
+### Vercel
+
+The build writes a hosted client to `dist/index.html` and a separate standalone client and Node host in the project root. Vercel serves the page and runs the WebSocket endpoint in `api/race.js`. Both hosts use `lib/rooms.js`. No tunnel or environment variables are needed for the hosted game.
+
+Rooms are temporary and run in memory in a single region. Connections can land on different workers, so a join retries a missing room up to four times. The function has an 800-second connection limit. Create a new room if the session expires. For a long game night or a busy deployment, use the single-process host described above or add shared room coordination. Test a deployment with `node hosted-test.mjs https://your-domain`. This creates a short two-client race, sends one synthetic audio packet and closes both connections.
+
+### Simulation
+
+The shared simulation in `src/race.js` advances at 60 Hz. Both the room host and the local game use it. Room clients receive 20 updates a second. The renderer interpolates those snapshots and the replay footage. The server tests include a full race, a new round and a separate 12-player room. Append `--quick` to skip the real-time finish.
+
+Run `node study.mjs` to create the isolated driver animation study. Open its output and press 1, 2 or 3 for alternate views. Space pauses it. Step with the arrow keys. The grab starts at 0.25 seconds, the hand reaches full extension at 0.61, the impact begins at 1.62 and the shoes kick up at 2.00 seconds. The planted hand remains on the rail.
+
+The race tests preserve both featured takes. Seed 5 uses an item tap, a grab, a short right drift and a honk. Seed 160 uses a grab, a short left drift and a honk near the first forklift. All other racers use normal bot decisions. The second test checks that the replay keeps both the escape and the mop collision.
+
+The launcher test uses a temporary stand-in for cloudflared on loopback. It never creates a public link. The optional `node voice-test.mjs` and `node voice-default-test.mjs` checks use Playwright and Chromium with synthetic mics. See [VOICE.md](VOICE.md) for setup.
+
+Three.js, ws, Barlow Condensed and DM Sans license notices are in the licenses directory. The title artwork was generated for this game. The cart, raccoons, goose, store and obstacles are made of procedural 3D geometry. The original score, “Aisle Be Right Back,” and effects use Web Audio.

@@ -1,0 +1,1060 @@
+import { recordType, recorder } from './save.js';
+import { newRace, advance, rank, items, details, dt, clamp } from './race.js';
+import { Stage } from './stage.js';
+import { HUD, ordinal, tint, clock } from './hud.js';
+import { Voice } from './voice.js';
+import { awards } from './awards.js';
+import { Sound } from './sound.js';
+import { Replay, sample } from './replay.js';
+let capture = null,
+  clipFile = null,
+  prevPlay = 0;
+function forgetClip() {
+  capture?.stop(true);
+  capture = null;
+  if (clipFile) URL.revokeObjectURL(clipFile.url);
+  clipFile = null;
+}
+const $ = (s) => document.getElementById(s),
+  set = (id, show) => ($(id).hidden = !show),
+  btn = (id, title, cb, kind = '') =>
+    '<button class="action ' + kind + '" id="' + id + '"><span>' + title + '</span></button>';
+const esc = (v) =>
+  String(v).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const wait = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+let stage,
+  mode = 'menu',
+  hud = new HUD($('hud')),
+  sound = new Sound(),
+  voice = new Voice(sound),
+  listeners = [],
+  roomTape = null,
+  following = -1,
+  g,
+  ids = [0],
+  replay,
+  playhead = 0,
+  acc = 0,
+  stamp = 0,
+  serial = 0,
+  recent = [],
+  network = null,
+  lobby = null,
+  lastState = 0,
+  queue = [],
+  netTarget = 0,
+  closePanel = null,
+  muted = false,
+  touch = matchMedia('(pointer:coarse)').matches,
+  lowPower = false;
+const mapping1 = { KeyA: 1, KeyD: 2, KeyS: 4, Space: 8, KeyE: 16, KeyQ: 32, KeyF: 32, KeyW: 64 };
+const mapping2 = {
+  ArrowLeft: 1,
+  ArrowRight: 2,
+  ArrowDown: 4,
+  ShiftRight: 8,
+  ShiftLeft: 8,
+  KeyK: 16,
+  KeyJ: 32,
+  KeyI: 64,
+  ArrowUp: 64,
+};
+const keys = new Set(),
+  fingers = new Map(),
+  pulses = [0, 0],
+  pads = [false, false],
+  lastPad = [0, 0];
+let sent = -1,
+  gamepadPaused = false;
+function resetInput() {
+  voice.setTalking(false);
+  keys.clear();
+  fingers.clear();
+  pulses.fill(0);
+  document.querySelectorAll('[data-k]').forEach((b) => b.classList.remove('held'));
+  sendMask(0);
+}
+function activated() {
+  try {
+    sound.unlock();
+  } catch {}
+}
+function remember(k, val) {
+  try {
+    localStorage.setItem('cl3-' + k, val);
+  } catch {}
+}
+function get(k) {
+  try {
+    return localStorage.getItem('cl3-' + k);
+  } catch {
+    return null;
+  }
+}
+function audio() {
+  sound.setMuted(muted);
+  if (muted) voice.update(null);
+  remember('muted', String(muted));
+  for (let id of ['audio', 'a2'])
+    if ($(id)) {
+      $(id).innerHTML =
+        id === 'a2'
+          ? 'Sound ' + (muted ? 'off' : 'on')
+          : '<svg viewBox="0 0 24 24"><path d="M2 8v8h5l6 5V3L7 8z"/><path fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" d="' +
+            (muted ? 'M16 9l6 6m0-6-6 6' : 'M16 8q4 4 0 8m3-11q7 7 0 14') +
+            '"/></svg>';
+      $(id).setAttribute('aria-label', muted ? 'Enable sound' : 'Mute');
+    }
+}
+muted = get('muted') === 'true';
+audio();
+$('audio').onclick = () => {
+  muted = !muted;
+  audio();
+};
+$('full').hidden = !document.fullscreenEnabled;
+async function full() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {}
+}
+$('full').onclick = full;
+document.addEventListener(
+  'click',
+  (e) => {
+    if (e.target.closest('button')) {
+      activated();
+      sound.click();
+    }
+  },
+  true,
+);
+function hidePanel() {
+  set('scrim', false);
+  $('panel').className = '';
+  $('panel').replaceChildren();
+  closePanel = null;
+}
+function modal(title, html, back = null) {
+  $('panel').className = '';
+  closePanel = back;
+  set('scrim', true);
+  $('panel').innerHTML =
+    '<h2 id="heading">' +
+    title +
+    '</h2>' +
+    (back ? '<button class="circle close" id="dismiss" aria-label="Close">✕</button>' : '') +
+    html;
+  if (back) $('dismiss').onclick = back;
+  $('panel').scrollTop = 0;
+}
+$('scrim').onclick = (e) => {
+  if (e.target === $('scrim') && closePanel) closePanel();
+};
+function bind(handlers) {
+  for (let [id, fn] of Object.entries(handlers)) if ($(id)) $(id).onclick = fn;
+}
+function screens(m) {
+  mode = m;
+  if (m !== 'race') {
+    voice.update(null);
+    set('radio', false);
+    set('switchCam', false);
+  }
+  set('start', m === 'menu');
+  set('pause', m === 'race');
+  set('options', m === 'menu' || m === 'race');
+  $('options').classList.toggle('racing', m === 'race');
+  $('touch').classList.toggle('playing', m === 'race' && ids.length === 1);
+  set('skip', m === 'replay');
+  set('track', m !== 'menu');
+  set('hud', m !== 'menu');
+  sound.setMode(m);
+}
+function home() {
+  forgetClip();
+  disconnect();
+  resetInput();
+  hidePanel();
+  screens('menu');
+  set('wait', false);
+  recent = [];
+  queue = [];
+  g = null;
+  replay = null;
+  if (location.hash)
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+    } catch {}
+}
+const keyguide =
+  '<div class="keys"><b>Action</b><b>Player 1</b><b>Player 2</b>' +
+  [
+    ['Steer', 'A D', '← →'],
+    ['Brake', 'S', '↓'],
+    ['Drift', 'Space', 'Shift'],
+    ['Grab', 'E', 'K'],
+    ['Use item', 'Q', 'J'],
+    ['Honk', 'W', 'I'],
+  ]
+    .map(
+      (row) =>
+        '<span>' +
+        row[0] +
+        '</span>' +
+        row
+          .slice(1)
+          .map(
+            (a) =>
+              '<span>' +
+              a
+                .split(' ')
+                .map((k) => '<kbd>' + k + '</kbd>')
+                .join('') +
+              '</span>',
+          )
+          .join(''),
+    )
+    .join('') +
+  '</div>';
+function help(back = hidePanel) {
+  modal(
+    'How to play',
+    '<p>Three laps. The carts accelerate on their own. Get to checkout first.</p>' +
+      keyguide +
+      '<hr><p><strong>Slide into a turn.</strong> Hold drift while steering, then release when the meter lights up. Drift off a ramp to flip and earn a landing boost.</p><p><strong>Reach for a rival.</strong> Tap grab beside a cart to swap items and send it spinning. Hold to grab the next racer in reach. Honk to send a goose back.</p><p><strong>Scare the staff.</strong> Honk just before a forklift or floor scrubber hits you. Make it jump and get a boost. Give the horn a second to recharge.</p><p><strong>Refill at a floating bag.</strong> Use your item first. Broken displays stay broken for all three laps.</p><p>On a gamepad, steer with the left stick. A drifts, B grabs, X uses an item, Y honks and the left trigger brakes. Esc pauses local races. Proximity chat starts on in race rooms. Allow the mic, then hold V to talk to nearby racers. After finishing, press C to switch between racers still on the track.</p><hr><h3>In the basket</h3><div class="itemgrid">' +
+      items.map((x, i) => '<div><b>' + x + '</b>' + details[i] + '</div>').join('') +
+      '</div><div class="stack">' +
+      btn('got', 'Got it', 0, 'gold') +
+      '</div>',
+    back,
+  );
+  $('got').onclick = back;
+}
+function splitMenu() {
+  modal(
+    'Split screen',
+    '<p>Two raccoons, one keyboard. Four bots will happily make things worse.</p>' +
+      keyguide +
+      '<p>Both carts accelerate automatically. Hold drift through a turn, then release for a boost. Honk if a goose lands on you.</p><p>One connected gamepad drives P2. Two gamepads drive both carts.</p><div class="stack">' +
+      btn('go', 'Race together', 0, 'gold') +
+      '</div>',
+    hidePanel,
+  );
+  $('go').onclick = () => local(2);
+}
+async function ready() {
+  if (stage) return true;
+  set('wait', true);
+  await wait();
+  try {
+    stage = new Stage($('track'));
+    lowPower = get('low') ? get('low') === 'true' : stage.eco;
+    stage.eco = lowPower;
+    return true;
+  } catch (e) {
+    console.error(e);
+    modal(
+      'Pit stop',
+      '<p>The 3D race needs WebGL 2. Try the downloaded game in Chrome or Edge with graphics acceleration enabled.</p>',
+      home,
+    );
+    return false;
+  } finally {
+    set('wait', false);
+  }
+}
+function begin(players, state) {
+  forgetClip();
+  hidePanel();
+  resetInput();
+  ids = players;
+  g = state;
+  recent = [];
+  queue = [];
+  acc = 0;
+  serial = 0;
+  replay = new Replay();
+  roomTape = null;
+  listeners = [];
+  following = -1;
+  stamp = performance.now();
+  netTarget = 0;
+  sent = -1;
+  lastState = stamp;
+  screens('race');
+  if (g) render(g);
+}
+async function local(n) {
+  activated();
+  hidePanel();
+  if (!(await ready())) return;
+  begin(
+    n === 1 ? [0] : [0, 1],
+    newRace(n === 1 ? ['You'] : ['P1', 'P2'], Math.floor(Math.random() * 4294967295)),
+  );
+}
+$('solo').onclick = () => local(1);
+$('split').onclick = splitMenu;
+$('help').onclick = () => help();
+$('pause').onclick = pause;
+function resume() {
+  resetInput();
+  hidePanel();
+  stamp = performance.now();
+  if (!network) screens('race');
+}
+function pause() {
+  if (mode === 'pause') {
+    resume();
+    return;
+  }
+  if (mode !== 'race') return;
+  resetInput();
+  if (!network) screens('pause');
+  voice.update(null);
+  set('radio', false);
+  modal(
+    network ? 'In the race' : 'Pit stop',
+    (network ? '<p>Your race keeps going while this menu is open.</p>' + voiceControls() : '') +
+      '<div class="stack">' +
+      btn('cont', 'Resume', 0, 'gold') +
+      (!network ? btn('again', 'Restart race') : '') +
+      btn('learn', 'How to play') +
+      '</div><div class="row"><button class="mini" id="a2"></button><button class="mini" id="quality">Graphics ' +
+      (lowPower ? 'lite' : 'full') +
+      '</button>' +
+      (document.fullscreenEnabled ? '<button class="mini" id="screen">Full screen</button>' : '') +
+      '</div><div class="stack">' +
+      btn('exit', network ? 'Leave room' : 'Main menu') +
+      '</div>',
+    resume,
+  );
+  audio();
+  refreshMic();
+  bind({
+    cont: resume,
+    again: () => local(ids.length),
+    exit: home,
+    a2: () => {
+      muted = !muted;
+      audio();
+      refreshMic();
+    },
+    screen: full,
+    learn: () =>
+      help(() => {
+        resume();
+        pause();
+      }),
+    quality: () => {
+      lowPower = !lowPower;
+      stage.eco = lowPower;
+      remember('low', String(lowPower));
+      $('quality').textContent = 'Graphics ' + (lowPower ? 'lite' : 'full');
+    },
+  });
+}
+const money = (n) => '$' + n.toLocaleString('en-US');
+const dot = (id) => '<span class="dot" style="background:' + tint(id) + '"></span>';
+function rows(rs) {
+  return (
+    `<table class="score"><thead><tr><th>#</th><th>Racer</th><th>Damage</th><th>Time</th></tr></thead><tbody>` +
+    rs
+      .map(
+        (r, i) => `<tr class="${ids.includes(r.id) ? 'mine' : ''}"><td>${i + 1}</td>
+      <td><div>${dot(r.id)}${esc(r.name)}</div></td><td>${money(r.damage)}</td>
+      <td>${r.done ? clock(r.done) : '–'}</td></tr>`,
+      )
+      .join('') +
+    '</tbody></table>'
+  );
+}
+function prizes() {
+  return awards(g)
+    .map((a, i) => {
+      const r = g.rs[a.id];
+      return `<article class="prize" style="--accent:${tint(r.id)};--delay:${i * 55}ms">
+      <header>${esc(a.title)}</header>
+      <div><b>${dot(r.id)}${esc(r.name)}</b><strong>${esc(a.value)}</strong></div>
+      <small>${esc(a.detail)}</small></article>`;
+    })
+    .join('');
+}
+function results() {
+  if (capture) {
+    capture.stop(true);
+    capture = null;
+  }
+  screens('results');
+  resetInput();
+  const rs = rank(g),
+    me = rs.find((r) => ids.includes(r.id)),
+    net = !!network;
+  const total = rs.reduce((v, r) => v + r.damage, 0);
+  const stats = ['steals', 'honks', 'dodges', 'style']
+    .map((k, i) => {
+      const n = ids.reduce((total, j) => total + g.rs[j][k], 0);
+      return n + ' ' + ['steal', 'honk', 'dodge', 'flip'][i] + (n === 1 ? '' : 's');
+    })
+    .join('  ·  ');
+  modal(
+    me.place === 1
+      ? ids.length > 1
+        ? esc(me.name) + ' wins!'
+        : 'You win!'
+      : me.place
+        ? ordinal(me.place) + ' place'
+        : 'Checked out',
+    `<div class="checkout"><section><div class="eyebrow">Wholesale Warfare &nbsp; / &nbsp; Final receipt</div>
+      ${rows(rs)}
+      <footer><span>Total store damage</span><b>${money(total)}</b></footer>
+      <div class="stats">${ids.length > 1 ? 'Together · ' : ''}${stats}</div></section>
+      <section><div class="eyebrow">Staff awards</div><div class="honours">${prizes()}</div></section></div>
+      <div class="row podium">
+      ${btn('rematch', net ? 'Rematch' : 'Race again', 0, 'gold')}
+      ${replay?.best ? btn('watch', 'Security cam', 0, 'blue') : ''}
+      ${replay?.best && recordType() ? '<button class="mini" id="saveClip">' + (clipFile ? 'Download clip' : 'Save clip') + '</button>' : ''}
+      ${net ? '<button class="mini" id="waitingRoom">Room</button>' : ''}
+      <button class="mini" id="backHome">${net ? 'Leave' : 'Main menu'}</button>
+      </div><p id="error" role="alert"></p>`,
+  );
+  $('panel').className = rs.length > 7 ? 'receipt crowded' : 'receipt';
+  bind({
+    rematch: () => {
+      if (network) tell({ type: 'start' });
+      else local(ids.length);
+    },
+    watch: () => (network && lobby.id === lobby.host ? tell({ type: 'replay' }) : watchReplay(false)),
+    saveClip: () => (clipFile ? downloadClip() : watchReplay(true)),
+    backHome: home,
+    waitingRoom: showLobby,
+  });
+  updateHost();
+}
+function updateHost() {
+  if (!lobby || !$('rematch')) return;
+  let host = lobby.id === lobby.host;
+  $('rematch').disabled = !host || lobby.players.length < 2;
+  $('rematch').firstElementChild.textContent = !host
+    ? 'Awaiting host'
+    : lobby.players.length < 2
+      ? 'Need 2 racers'
+      : 'Rematch';
+  if ($('watch')) $('watch').firstElementChild.textContent = host ? 'Replay for all' : 'Watch again';
+}
+function downloadClip() {
+  if (!clipFile) return;
+  const a = document.createElement('a');
+  a.download = clipFile.name;
+  a.href = clipFile.url;
+  a.click();
+}
+function watchReplay(save = false) {
+  if (!replay?.best) return;
+  hidePanel();
+  screens('replay');
+  playhead = replay.best.frames[0].t;
+  prevPlay = playhead - 0.01;
+  stamp = performance.now();
+  $('skip').textContent = save ? 'Recording • Cancel' : 'Results  ›';
+  if (save) {
+    let owner = replay;
+    try {
+      capture = recorder($('track'), $('hud'), sound, (file) => {
+        if (replay !== owner || mode !== 'results') {
+          if (file) URL.revokeObjectURL(file.url);
+          return;
+        }
+        if (!$('saveClip')) {
+          if (file) URL.revokeObjectURL(file.url);
+          return;
+        }
+        if (!file) {
+          $('error').textContent =
+            'This browser could not save a video. Security cam is still available.';
+          return;
+        }
+        clipFile = file;
+        $('saveClip').textContent = 'Download clip';
+        downloadClip();
+      });
+    } catch {
+      results();
+      $('error').textContent = 'This browser could not start recording. The replay is still available.';
+    }
+  }
+}
+$('skip').onclick = results;
+function boxes() {
+  let w = innerWidth,
+    h = innerHeight;
+  if (ids.length === 1 || mode === 'replay') return [{ x: 0, y: 0, a: 1, b: 1 }];
+  return w > h * 1.18
+    ? [
+        { x: 0, y: 0, a: 0.5, b: 1 },
+        { x: 0.5, y: 0, a: 0.5, b: 1 },
+      ]
+    : [
+        { x: 0, y: 0, a: 1, b: 0.5 },
+        { x: 0, y: 0.5, a: 1, b: 0.5 },
+      ];
+}
+// The finish line is a good place to catch someone else's worst decision.
+function activeRacers(state) {
+  return rank(state).filter((r) => !r.done && !r.bot);
+}
+function follow(state) {
+  if (!network) return ids;
+  const r = state.rs[ids[0]];
+  if (!r.done || state.t - r.done < 1.42) return ids;
+  const active = activeRacers(state);
+  if (!active.some((x) => x.id === following)) following = active[0]?.id ?? -1;
+  return following === -1 ? ids : [following];
+}
+$('switchCam').onclick = () => {
+  if (!network || !g || mode !== 'race' || following === -1) return;
+  const active = activeRacers(g);
+  if (!active.length) return;
+  following = active[(active.findIndex((x) => x.id === following) + 1) % active.length].id;
+};
+function render(state, clip = null) {
+  let b = boxes(),
+    views = clip ? [clip.id] : follow(state),
+    events = clip ? replay.history.filter((e) => e.t <= state.t && e.t >= state.t - 1.6) : recent;
+  const spectator = !clip && network && views[0] !== ids[0] ? state.rs[ids[0]] : null;
+  if (network && !clip) {
+    const canSwitch = spectator && activeRacers(state).length > 1;
+    set('switchCam', !!canSwitch);
+    $('touch').classList.toggle('playing', !state.rs[ids[0]].done);
+    if (canSwitch && $('switchCam').textContent !== (touch ? 'Next cart' : 'C  •  Next cart'))
+      $('switchCam').textContent = touch ? 'Next cart' : 'C  •  Next cart';
+  }
+  stage.resize(innerWidth, innerHeight);
+  hud.resize(innerWidth, innerHeight);
+  stage.show(state, views, b, events, clip);
+  hud.show(state, views, b, stage.cams, events, clip, touch, pads, !!network, spectator);
+}
+function each(q) {
+  let events = q.events.filter((e) => e.n > serial);
+  serial = q.serial;
+  if (events.length) recent.push(...events);
+  while (recent.length && recent[0].t < q.t - 1.7) recent.shift();
+  if (!network) replay.record(q, events, ids);
+  sound.update(q, follow(q), events);
+}
+function step(time) {
+  requestAnimationFrame(step);
+  let elapsed = clamp((time - stamp) / 1000, 0, 0.23);
+  stamp = time;
+  if (mode === 'replay') {
+    let best = replay.best;
+    playhead += elapsed * 0.5;
+    if (playhead > best.frames.at(-1).t + 0.24) {
+      capture?.stop();
+      capture = null;
+      results();
+      return;
+    }
+    let frame = sample(best.frames, playhead);
+    sound.update(
+      frame,
+      [best.id],
+      replay.history.filter((e) => e.t > prevPlay && e.t <= playhead),
+    );
+    prevPlay = playhead;
+    render(frame, best);
+    capture?.frame();
+    return;
+  }
+  if (mode === 'pause' && $('cont')) {
+    let down = false;
+    try {
+      down = Array.from(navigator.getGamepads?.() || []).some((p) => p?.buttons[9]?.pressed);
+    } catch {}
+    if (down && !gamepadPaused) resume();
+    gamepadPaused = down;
+  }
+  if (mode !== 'race') return;
+  let inputs = readInputs();
+  if (mode !== 'race') return;
+  if (network) {
+    updateRadio();
+    sendMask(inputs[0]);
+    if (!queue.at(-1)?.end && time - lastState > 9500) {
+      failure('The host stopped responding.');
+      return;
+    }
+    if (!queue.length) return;
+    let last = queue.at(-1).t;
+    netTarget = clamp(netTarget + elapsed, Math.max(last - 0.2, queue[0].t), last);
+    if (netTarget < last - 0.12) netTarget += elapsed * 0.07;
+    while (queue.length > 1 && queue[1].t <= netTarget) {
+      let f = queue.shift();
+      if (!f._seen) each(f);
+    }
+    g = sample(queue, netTarget);
+    if (!queue[0]._seen) {
+      queue[0]._seen = true;
+      each(queue[0]);
+    }
+    if (g.end) {
+      render(g);
+      resetInput();
+      if (roomTape?.best?.frames?.length) {
+        replay.best = roomTape.best;
+        replay.history = roomTape.events;
+        watchReplay();
+      } else results();
+      return;
+    }
+    render(g);
+    return;
+  }
+  if (!g) return;
+  acc += elapsed;
+  let changed = false;
+  while (acc >= dt && !g.end) {
+    advance(g, inputs);
+    acc -= dt;
+    changed = true;
+    if (g.serial > serial || g.end || g.t < 0 || acc < dt) each(g);
+  }
+  if (changed) {
+    pulses.fill(0);
+    render(g);
+    if (g.end) results();
+  }
+}
+function keyMap(code, i) {
+  return i ? mapping2[code] : mapping1[code] || (ids.length === 1 ? mapping2[code] : 0);
+}
+function masks() {
+  let a = [0, 0];
+  for (let code of keys) {
+    a[0] |= keyMap(code, 0);
+    a[1] |= keyMap(code, 1);
+  }
+  for (let v of fingers.values()) a[0] |= v;
+  return a;
+}
+function readInputs() {
+  if (!$('scrim').hidden) return [0, 0];
+  let a = masks(),
+    controllers = [];
+  try {
+    controllers = Array.from(navigator.getGamepads?.() || []).filter(Boolean);
+  } catch {}
+  pads.fill(false);
+  let start = false;
+  controllers.slice(0, ids.length).forEach((p, i) => {
+    let j = ids.length === 2 && controllers.length === 1 ? 1 : i;
+    const held = (k) => p.buttons[k]?.pressed;
+    pads[j] = true;
+    a[j] |=
+      (p.axes[0] < -0.23 || held(14) ? 1 : 0) |
+      (p.axes[0] > 0.23 || held(15) ? 2 : 0) |
+      (held(6) || held(13) ? 4 : 0) |
+      (held(0) ? 8 : 0) |
+      (held(1) ? 16 : 0) |
+      (held(2) ? 32 : 0) |
+      (held(3) ? 64 : 0);
+    start ||= held(9);
+  });
+  if (start && !gamepadPaused) pause();
+  gamepadPaused = start;
+  return [a[0] | pulses[0], a[1] | pulses[1]];
+}
+function sendMask(mask) {
+  if (network && sent !== mask && network.readyState === 1) {
+    tell({ type: 'input', mask });
+    sent = mask;
+  }
+}
+addEventListener('keydown', (e) => {
+  let k = e.code;
+  if (e.target.matches('input') && k !== 'Escape') return;
+  if (k === 'Escape' || k === 'KeyP') {
+    if (e.repeat) return;
+    if (closePanel) {
+      closePanel();
+      return;
+    }
+    if (mode === 'replay') {
+      results();
+      return;
+    }
+    if (mode === 'race' || mode === 'pause') pause();
+    return;
+  }
+  if (
+    mode === 'menu' &&
+    $('scrim').hidden &&
+    e.target === document.body &&
+    (k === 'Enter' || k === 'Space')
+  ) {
+    e.preventDefault();
+    local(1);
+    return;
+  }
+  if (mode !== 'race' || !$('scrim').hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (k === 'KeyC' && !$('switchCam').hidden) {
+    if (!e.repeat) $('switchCam').click();
+    return;
+  }
+  if (k === 'KeyV' && network && voice.enabled) {
+    e.preventDefault();
+    if (!e.repeat) voice.setTalking(true);
+    return;
+  }
+  if (!mapping1[k] && !mapping2[k]) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  keys.add(k);
+  if (!network) {
+    for (let i of [0, 1]) pulses[i] |= keyMap(k, i);
+  } else sendMask(masks()[0]);
+});
+addEventListener('keyup', (e) => {
+  if (e.code === 'KeyV') voice.setTalking(false);
+  keys.delete(e.code);
+  if (network && mode === 'race') sendMask(masks()[0]);
+});
+for (let b of document.querySelectorAll('[data-k]')) {
+  b.onpointerdown = (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    touch = true;
+    b.classList.add('held');
+    let code = Number(b.dataset.k);
+    fingers.set(e.pointerId, code);
+    if (!network) pulses[0] |= code;
+    else sendMask(masks()[0]);
+  };
+  b.onlostpointercapture =
+    b.onpointerup =
+    b.onpointercancel =
+      (e) => {
+        b.classList.remove('held');
+        fingers.delete(e.pointerId);
+        if (network) sendMask(masks()[0]);
+      };
+}
+addEventListener('blur', () => {
+  resetInput();
+  if (mode === 'race' && !network) pause();
+});
+addEventListener('resize', () => {
+  if (stage && g && mode === 'pause') render(g);
+});
+function disconnect() {
+  voice.disable();
+  listeners = [];
+  roomTape = null;
+  if (network) {
+    const ws = network;
+    network = null;
+    ws.onclose = ws.onmessage = ws.onerror = ws.onopen = null;
+    ws.close();
+  }
+  lobby = null;
+  queue = [];
+}
+function failure(msg) {
+  home();
+  modal(
+    'Pit stop',
+    '<p>' + esc(msg) + '</p><div class="stack">' + btn('roomRetry', 'Race room', 0, 'blue') + '</div>',
+    home,
+  );
+  $('roomRetry').onclick = () => party();
+}
+function tell(m) {
+  if (network?.readyState === 1) network.send(JSON.stringify(m));
+}
+const micIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="1" width="8" height="14" rx="4"/><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M4 11a8 8 0 0 0 16 0m-8 8v3m-4 0h8"/></svg>';
+// Keep the preference separate from a particular socket or microphone stream.
+// Leaving a room releases the device without overwriting the player's choice.
+let voiceWanted = get('voice') !== 'false';
+function preferVoice(on) {
+  voiceWanted = on;
+  remember('voice', String(on));
+}
+async function startVoice(ws) {
+  const job = voice.enable(ws);
+  refreshMic();
+  await job;
+  if (network === ws) refreshMic();
+}
+function voiceControls() {
+  return `<div class="micbox"><button class="mini" id="micToggle"></button><div id="micInfo" aria-live="polite"></div></div>`;
+}
+function refreshMic() {
+  const b = $('micToggle');
+  if (!b) return;
+  b.setAttribute('aria-pressed', String(voice.enabled));
+  b.disabled = !voice.supported;
+  b.innerHTML = micIcon + (voice.pending ? 'Cancel' : voice.enabled ? 'Voice on' : 'Voice off');
+  b.onclick = () => {
+    preferVoice(!(voice.enabled || voice.pending));
+    if (voiceWanted) return startVoice(network);
+    voice.disable();
+    refreshMic();
+  };
+  $('micInfo').textContent =
+    voice.error ||
+    (!voice.supported
+      ? 'Voice needs HTTPS or localhost and a browser with microphone access.'
+      : voice.pending
+        ? 'Waiting for microphone permission…'
+        : voice.enabled && muted
+          ? 'Turn sound on to use proximity chat.'
+          : voice.enabled
+            ? 'Hold V or the mic to talk to nearby racers. Replays leave out voice chat.'
+            : 'Proximity chat is off. Tap Voice off to turn it back on.');
+}
+const radio = $('radio');
+$('talk').innerHTML = micIcon + '<span></span>';
+$('talk').onpointerdown = (e) => {
+  e.preventDefault();
+  $('talk').setPointerCapture(e.pointerId);
+  voice.setTalking(true);
+};
+$('talk').onpointerup =
+  $('talk').onpointercancel =
+  $('talk').onlostpointercapture =
+    () => voice.setTalking(false);
+function updateRadio() {
+  const live = voice.enabled && !muted && g && $('scrim').hidden;
+  voice.update(live ? g : null, ids[0]);
+  set('radio', !!live);
+  if (!live) return;
+  const active = listeners.filter((p) => p.id !== ids[0] && p.voice && voice.speaking(p.id));
+  const listening = listeners.some((p) => p.id !== ids[0] && p.voice);
+  const label = voice.talking ? (g.rs[ids[0]].done ? 'At finish' : 'On air') : touch ? 'Hold' : 'Hold V';
+  const text = active.length
+    ? active
+        .slice(0, 2)
+        .map((p) => p.name)
+        .join(' + ')
+    : listening
+      ? ''
+      : 'Solo mic';
+  if ($('talk').lastElementChild.textContent !== label) $('talk').lastElementChild.textContent = label;
+  if ($('speakers').textContent !== text) $('speakers').textContent = text;
+  radio.classList.toggle('live', voice.talking);
+}
+function showLobby() {
+  if (!lobby) return;
+  const host = lobby.host === lobby.id,
+    link = (lobby.lan || location.origin) + '/#' + lobby.code,
+    online = link.startsWith('https:');
+  const oldScroll = $('roomCode') ? $('panel').scrollTop : 0;
+  modal(
+    'Race room',
+    `<div class="invite"><div><div class="eyebrow">Room code</div><div id="roomCode">${esc(lobby.code)}</div></div>
+    <label>${online ? 'Send this invite to your crew' : lobby.lan ? 'Invite friends on the same Wi-Fi' : 'Local test • Open in another window'}<input aria-label="Invite address" readonly id="invite" value="${esc(link)}"></label>
+    <button class="mini" id="copy">Copy link</button></div>
+    <div class="eyebrow">${lobby.players.length} of 12 racers</div>
+    <div class="roster">${lobby.players
+      .map(
+        (p, i) =>
+          `<div>${dot(i)}<b>${esc(p.name)}</b>${p.id === lobby.id ? ' (you)' : ''}${p.voice ? micIcon : ''}${p.id === lobby.host ? '<strong>★ Host</strong>' : ''}</div>`,
+      )
+      .join('')}
+    </div>
+    ${voiceControls()}
+    <p>${host ? 'Start with two or more racers. Bots fill the grid up to six.' : 'Waiting for the host. Your cart accelerates automatically.'}</p>
+    <div class="row">${host ? btn('startNet', 'Start race', 0, 'gold') : ''}
+    ${g?.end ? '<button class="mini" id="toResults">Results</button>' : ''}
+    <button class="mini" id="leave">Leave</button></div><p id="error" role="alert"></p>`,
+    g?.end ? results : home,
+  );
+  $('panel').className = 'room';
+  $('panel').scrollTop = oldScroll;
+  refreshMic();
+  if ($('startNet')) $('startNet').disabled = lobby.players.length < 2;
+  bind({
+    leave: home,
+    toResults: results,
+    startNet: () => tell({ type: 'start' }),
+    copy: async () => {
+      $('invite').select();
+      try {
+        await navigator.clipboard.writeText(link);
+        if ($('copy')) $('copy').textContent = 'Copied!';
+      } catch {
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch {}
+        if ($('copy')) $('copy').textContent = copied ? 'Copied!' : 'Link selected';
+      }
+    },
+  });
+}
+function party(code = '') {
+  if (!__HOSTED__ && !/^https?:$/.test(location.protocol)) {
+    modal(
+      'Race room',
+      '<div class="eyebrow">2–12 racers • Local or online</div><p>One person hosts. Everyone else opens an invite in their browser.</p><p>Keep <strong>serve.cjs</strong> beside <strong>Cleanup-on-Lap-Three.html</strong>. In that folder, use Node.js 20 or newer.</p><p><strong>Same Wi-Fi</strong> &nbsp; <code>node serve.cjs</code></p><p><strong>Different houses</strong> &nbsp; <code>node serve.cjs --friends</code><br>Install cloudflared first. This opens a temporary public test link. Anyone with it can reach the game. Stop with Ctrl+C.</p><p>Open the printed address, create a race room and copy its invite link.</p><div class="stack">' +
+        btn('downloadHost', 'Save host script', 0, 'blue') +
+        btn('couch', 'Split screen', 0, 'gold') +
+        '</div>',
+      hidePanel,
+    );
+    $('downloadHost').onclick = () => {
+      let a = document.createElement('a');
+      a.download = 'serve.cjs';
+      a.href = URL.createObjectURL(
+        new Blob([Uint8Array.from(atob('__HOST_BYTES__'), (z) => z.charCodeAt(0))], {
+          type: 'application/octet-stream',
+        }),
+      );
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+    $('couch').onclick = splitMenu;
+    return;
+  }
+  modal(
+    'Race room',
+    '<div class="eyebrow">2–12 racers • ' +
+      (location.protocol === 'https:' ? 'Online' : 'Local network') +
+      '</div><p>' +
+      (code
+        ? 'Your invite is ready. Pick a name and join.'
+        : 'Use a room code from this host, or start your own.') +
+      '</p><div class="stack"><label>Racer name<input id="name" autocomplete="off" maxlength="16" placeholder="Racer" value="' +
+      esc(get('name') || '') +
+      '"></label><label>Room code<input maxlength="4" autocomplete="off" id="code" style="text-transform:uppercase" placeholder="ABCD" value="' +
+      esc(code) +
+      '"></label></div>' +
+      `<label class="proxChoice">
+        ${micIcon}
+        <span><b>Proximity chat</b><small id="voiceHint"></small></span>
+        <input type="checkbox" id="voiceDefault" aria-label="Proximity chat" aria-describedby="voiceHint">
+      </label><div class="row">` +
+      btn('create', 'Create room', 0, code ? '' : 'gold') +
+      btn('join', 'Join room', 0, code ? 'gold' : 'blue') +
+      '</div><p id="error" role="alert"></p>',
+    home,
+  );
+  const choice = $('voiceDefault');
+  choice.disabled = !voice.supported;
+  choice.checked = voice.supported && voiceWanted;
+  function voiceHint() {
+    $('voiceHint').textContent = !voice.supported
+      ? 'Voice needs HTTPS or localhost and a supported mic.'
+      : !choice.checked
+        ? 'Off for this browser on this host.'
+        : muted
+          ? 'Allow the mic on entry. Unmute sound to use chat.'
+          : 'Allow the mic on entry. Hold V or the mic to talk.';
+  }
+  choice.onchange = () => {
+    preferVoice(choice.checked);
+    voiceHint();
+  };
+  voiceHint();
+  $('code').oninput = () => {
+    $('code').value = $('code').value.toUpperCase();
+  };
+  $('code').onkeydown = $('name').onkeydown = (e) => {
+    if (e.code === 'Enter') $('code').value ? $('join').click() : $('create').click();
+  };
+  bind({ create: () => connect('create'), join: () => connect('join') });
+}
+async function connect(type) {
+  let name = $('name').value.trim(),
+    code = $('code').value.trim();
+  if (type === 'join' && code.length !== 4) {
+    $('error').textContent = 'Enter the four-character room code.';
+    return;
+  }
+  if ($('create').disabled) return;
+  const form = $('create');
+  form.disabled = $('join').disabled = true;
+  remember('name', name);
+  disconnect();
+  activated();
+  if (!(await ready()) || $('create') !== form) return;
+  $('error').textContent = 'Connecting…';
+  dial(0);
+  function dial(attempt) {
+    let ws;
+    try {
+      ws = network = new WebSocket(
+        (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + (__HOSTED__ ? '/api/race' : '/race'),
+      );
+    } catch {
+      failure('Could not connect. Reopen the game and try again.');
+      return;
+    }
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => tell({ type, name, code });
+    ws.onclose = () => failure('Lost connection. Check the room host and rejoin after the race.');
+    ws.onerror = () =>
+      failure(__HOSTED__
+        ? 'Could not reach the race server. Check your connection and try again.'
+        : 'Could not reach a room host. Make sure you opened the address printed by serve.cjs.');
+    ws.onmessage = (e) => {
+      if (e.data instanceof ArrayBuffer) {
+        if (mode === 'race' && $('scrim').hidden) voice.receive(e.data);
+        return;
+      }
+      let m = JSON.parse(e.data);
+      if (m.type === 'lobby') {
+        // Wait for a successful entry. Roster updates and rematches never retry.
+        const firstEntry = !lobby;
+        lobby = m;
+        if (
+          (mode === 'race' || mode === 'replay' || mode === 'results') &&
+          m.phase === 'results' &&
+          !$('roomCode')
+        )
+          updateHost();
+        else showLobby();
+        if (firstEntry && voice.supported && voiceWanted) startVoice(ws);
+      } else if (m.type === 'voice') {
+        listeners = m.players;
+        refreshMic();
+      } else if (m.type === 'highlight') {
+        roomTape = m;
+      } else if (m.type === 'replay') {
+        if (g?.end && !capture && replay?.best) watchReplay();
+      } else if (m.type === 'start') {
+        begin([m.id], null);
+      } else if (m.type === 'state') {
+        if (!queue.length) netTarget = m.q.t;
+        lastState = performance.now();
+        queue.push(m.q);
+        if (queue.length > 16) queue.shift();
+      } else if (m.type === 'error') {
+        // A new socket can reach a different worker. Retry only unclaimed joins,
+        // before mic access or entry. Never retry a rejected or full lobby.
+        if (__HOSTED__ && type === 'join' && !lobby && m.reason === 'missing' && attempt < 4) {
+          disconnect();
+          $('error').textContent = 'Looking for your crew…';
+          setTimeout(() => {
+            if ($('create') === form && !network) dial(attempt + 1);
+          }, 200 + attempt * 150);
+          return;
+        }
+        if ($('error')) $('error').textContent = m.message;
+        if ($('create')) {
+          $('create').disabled = $('join').disabled = false;
+          disconnect();
+        }
+      }
+    };
+  }
+}
+$('party').onclick = () => party();
+if (/^#[A-Za-z0-9]{4}$/.test(location.hash)) party(location.hash.slice(1));
+requestAnimationFrame(step);
