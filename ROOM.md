@@ -10,7 +10,7 @@ For a temporary link that works over the internet, see the `--friends` instructi
 2. Extract the game folder. Keep **serve.cjs** beside **Cleanup-on-Lap-Three.html**. In a terminal in that folder, run `node serve.cjs`. The bundled host needs no package install.
 3. On that computer, open the address printed under **On this computer**. Choose **Race room**, enter a name, and create the room.
 4. Give friends the **On your local network** address and four-character code. They open the address in their browser, choose **Race room**, and join with the code. Each browser controls one cart.
-5. The room creator starts the race once at least two people are present. With 2–5 people, bots fill the grid to six. From six through twelve, everyone on the grid is a player.
+5. The room creator starts the race once at least two people are present. With 2–5 people, bots fill the grid to six. The room seed picks a different pet for each open seat from a roster of eleven. All clients see the same lineup. From six through twelve, everyone on the grid is a player.
 6. Keep the terminal open through rematches. Press **Ctrl+C** in the terminal to shut down the server and close its rooms.
 
 The address belongs to the server computer. The code picks one race on that server. A friend who opens a downloaded HTML file or uses `localhost` on their own phone will miss your room.

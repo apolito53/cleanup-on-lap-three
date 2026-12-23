@@ -1,4 +1,5 @@
 // node server-test.mjs [path to bundled host] [--quick [--bandwidth]]
+import { pets } from './src/rivals.js';
 import { request } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -20,7 +21,8 @@ function waitFor(ws, predicate, timeout = 5000) {
   if (i >= 0) return Promise.resolve(ws.log.splice(i, 1)[0]);
   return new Promise((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error('Timed out waiting for ' + predicate + ' (' + ws.log.at(-1)?.type + ')')),
+      () =>
+        reject(new Error('Timed out waiting for ' + predicate + ' (' + ws.log.at(-1)?.type + ')')),
       timeout,
     );
     function check(msg) {
@@ -248,6 +250,11 @@ try {
   const other = await waitFor(b, (m) => m.type === 'state' && m.q.t === state.q.t);
   assert.deepEqual(state.q, other.q);
   assert.equal(state.q.rs.length, 6);
+  const rivals = state.q.rs.filter((r) => r.pet);
+  assert.equal(rivals.length, 4);
+  assert.equal(new Set(rivals.map((r) => r.pet)).size, 4);
+  for (const rival of rivals) assert.equal(rival.name, pets.find((p) => p.id === rival.pet)?.name);
+  assert.ok(state.q.rs.every((r) => !r.pet || r.bot));
   assert.equal(state.q.rs[1].uses, 1);
   assert.equal(state.q.rs[0].honks, 1);
   assert.ok(a.frames > 55);

@@ -8,7 +8,7 @@ import {
   bead,
   cone,
   cyl,
-  colors,
+  cartTemplate,
   lights,
   bake,
   rig,
@@ -44,8 +44,9 @@ function shadow(g, w, d) {
   a.position.y = 0.039;
   return a;
 }
-function van(parent, id) {
-  let a = rig(parent, id),
+function van(id, pet) {
+  const parent = group();
+  let a = rig(parent, id, pet),
     extra = group(parent),
     parasol = group(a.lean),
     bees = [],
@@ -84,7 +85,7 @@ function van(parent, id) {
   }
   const rope = cyl(plug, 0xb83916, 0, 0, 0, 0.04, 1),
     tip = cone(plug, 0xd4351c, 0, 0, 0, 0.29, 0.35, 0.071);
-  return Object.assign(a, { ground, shade, extra, bees, parasol, plug, rope, tip, magnet });
+  return Object.assign(a, { parent, ground, shade, extra, bees, parasol, plug, rope, tip, magnet });
 }
 const eco = () => matchMedia('(pointer:coarse)').matches;
 function sync(a, r, q, { put, road: { at, ramps } }) {
@@ -108,6 +109,8 @@ function sync(a, r, q, { put, road: { at, ramps } }) {
   pose(a, t, {
     speed: min(1, r.v / 26),
     turn: r.turn,
+    // During the countdown the pet drivers look over the inside shoulder.
+    glance: t < 0 ? (Math.sign(r.x) || 1) * clamp((-t - 0.22) * 1.6, 0, 1) : 0,
     bank: r.bank,
     launch: (ramp ? 0.168 : 0) + (r.air ? r.vy * 0.024 : 0) + roll,
     reach: r.reach,
@@ -260,6 +263,7 @@ export class Stage {
     lights(this.scene);
     this.worlds = new Map();
     this.cars = [];
+    this.garage = new Map();
     this.trail = trail(this.scene);
     this.cams = [0, 1].map(() => new T.PerspectiveCamera(63, 1, 0.082, 98));
     this.size = 0;
@@ -305,10 +309,22 @@ export class Stage {
     const { at } = this.market.road;
     let views = ids.map((id) => q.rs[id]),
       scene = this.scene;
-    while (this.cars.length < q.rs.length) this.cars.push(van(scene, this.cars.length));
+    // A pet can rotate through every slot. Pool one rig per pet and one
+    // per human slot. Detach the old lineup first so swaps are safe.
+    if (this.cars.length !== q.rs.length || q.rs.some((r) => this.cars[r.id].pet !== r.pet)) {
+      for (const car of this.cars) scene.remove(car.parent);
+      this.cars = q.rs.map((r) => {
+        const key = r.pet ?? r.id;
+        if (!this.garage.has(key)) this.garage.set(key, van(r.id, r.pet));
+        const car = this.garage.get(key);
+        car.frame.geometry = cartTemplate(r.id).geometry;
+        scene.add(car.parent);
+        return car;
+      });
+    }
     this.cars.forEach((a, i) => {
       let r = q.rs[i];
-      if (r && views.some((b) => abs(diff(r.s - b.s - 21)) < 44)) sync(a, r, q, this.market);
+      if (views.some((b) => abs(diff(r.s - b.s - 21)) < 44)) sync(a, r, q, this.market);
       else for (let g of [a.root, a.ground, a.extra, a.plug]) g.visible = false;
     });
     const forward = replay?.type === 'panic';

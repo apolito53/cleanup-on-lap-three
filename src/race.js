@@ -1,5 +1,6 @@
 // Track coordinates: s is distance round the aisle, x is right of its center.
 import { course, L, patrols } from './courses.js';
+import { petSlots } from './rivals.js';
 export { L };
 export const { at, signs, obstacles } = course();
 export const gates = obstacles.filter((o) => o.type === 'gift' && o.x === -6).map((o) => o.s);
@@ -67,14 +68,26 @@ export function rng(seed) {
 }
 export function newRace(names = ['You'], seed = 31415, n = max(6, names.length), track = 'market') {
   const rnd = rng(seed),
+    rivals = petSlots(n - names.length, seed),
     rs = [];
+  const taken = new Set(names.map((name) => name.toLowerCase()));
   for (let id = 0; id < n; id++) {
     const human = id < names.length,
+      slot = id - names.length,
+      pet = rivals[slot],
       row = floor(id / 4),
       col = id % 4;
+    let name = names[id];
+    if (!human) {
+      const base = pet?.name ?? botNames[(slot - rivals.length) % botNames.length];
+      name = base;
+      for (let suffix = 2; taken.has(name.toLowerCase()); suffix++) name = base + ' ' + suffix;
+      taken.add(name.toLowerCase());
+    }
     rs.push({
       id,
-      name: human ? names[id] : botNames[(id - names.length) % botNames.length],
+      name,
+      ...(pet && { pet: pet.id }),
       bot: !human,
       x: [-1.2, 1.2, -4.1, 4.1][col],
       s: -row * 3.4 - (col > 1 ? 0 : 2.5),

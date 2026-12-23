@@ -1,0 +1,357 @@
+#menu .extras {
+  display: flex;
+  gap: 0.45cqw;
+  align-items: center;
+}
+#menu #pets {
+  background: #172653;
+  border-color: #ffda51;
+  color: #ffdf68;
+}
+#panel.petroom {
+  width: min(1200px, 96vw, 188vh);
+  padding: clamp(16px, 2.4vw, 30px);
+  background: linear-gradient(140deg, #12386a, #081c3f 74%);
+  border-radius: 24px;
+}
+.petroom h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  padding-bottom: 0.3em;
+  font-size: clamp(34px, 6.7vh, 61px);
+  font-style: italic;
+}
+.petroom h2:after {
+  content: '';
+  flex: 1;
+  height: 0.44em;
+  opacity: 0.6;
+  transform: skew(-12deg);
+  background:
+    linear-gradient(to right, transparent, #0e2e58),
+    conic-gradient(#deefff 25%, transparent 0 50%, #deefff 0 75%, transparent 0) 0/ 0.44em 0.44em;
+}
+#petDeck {
+  display: grid;
+  position: relative;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.5vw, 19px);
+}
+#petDeck canvas {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  filter: drop-shadow(0 5px 0 #13225752);
+}
+#petDeck .portrait {
+  --card: #0883cb;
+  --bright: #61f8f8;
+  --halo: #c9ffff;
+  position: relative;
+  min-width: 0;
+  cursor: grab;
+  touch-action: pan-y;
+  height: min(48vh, 28vw, 348px);
+  padding: 0;
+  color: white;
+  overflow: hidden;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% 47%, var(--halo), var(--bright) 48%, var(--card) 100%);
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 5px 0 2px #031229;
+  transform: none;
+  filter: none;
+}
+#petDeck .portrait:nth-of-type(2) {
+  --card: #7941db;
+  --bright: #f4a3ff;
+  --halo: #ffe5d2;
+}
+#petDeck .portrait:nth-of-type(3) {
+  --card: #009684;
+  --bright: #80f5aa;
+  --halo: #fcffd8;
+}
+#petDeck .portrait:nth-of-type(4) {
+  --card: #d92455;
+  --bright: #ff9972;
+  --halo: #fff2d1;
+}
+#petDeck .portrait:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-conic-gradient(from -8deg at 50% 45%, #ffffff24 0deg 8deg, transparent 8.3deg 18deg),
+    radial-gradient(#16266938 1.35px, transparent 1.6px) 0/9px 9px;
+  mask-image: radial-gradient(ellipse, #0000 20%, #000 76%);
+}
+#petDeck .portrait:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px #fff8;
+  pointer-events: none;
+  z-index: 2;
+}
+#petDeck .portrait:active {
+  cursor: grabbing;
+}
+#petDeck .portrait:focus-visible {
+  outline-offset: 5px;
+}
+#petDeck .portrait strong {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  padding: 0.15em 0 0.12em;
+  letter-spacing: 0.02em;
+  font: italic clamp(19px, min(4.65vh, 3.35vw), 42px)/1 Race;
+  text-transform: uppercase;
+  background: linear-gradient(115deg, #132147 61%, #12193b 61%);
+  text-shadow: 0.048em 0.069em #050f2c;
+  color: #fffdf3;
+  clip-path: polygon(0 9%, 100% 0, 100% 100%, 0% 100%);
+}
+#petDeck .ordinal {
+  position: absolute;
+  top: 4%;
+  left: 0;
+  background: var(--ink);
+  box-shadow: 0 0.09em 0 #fff8;
+  transform: skew(-12deg);
+  font: italic clamp(14px, min(2vw, 3.5vh), 22px)/1 Race;
+  padding: 0.09em 0.44em 0.14em 0.57em;
+  border-radius: 0 6px 6px 0;
+  color: var(--gold);
+}
+.petroom footer {
+  margin: clamp(17px, 3.2vh, 32px) 4px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+.petroom footer span.guide {
+  font: clamp(14px, min(1.94vw, 2.3vh), 19px)/1.3 UI;
+  color: #cee7ff;
+}
+.petroom footer .action {
+  font-size: clamp(20px, 3.6vh, 32px);
+}
+@media (max-aspect-ratio: 4/3) {
+  #menu .extras {
+    justify-content: center;
+  }
+  #menu .extras .sub {
+    font-size: min(3vh, 3.7vw);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #petDeck {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #petDeck .portrait {
+    height: min(30vh, 46vw, 346px);
+  }
+  #petDeck .portrait strong {
+    font-size: clamp(18px, min(3.9vh, 5.5vw), 43px);
+  }
+}
+@media (max-width: 590px) and (orientation: portrait) {
+  .petroom h2 {
+    font-size: clamp(27px, 8vw, 38px);
+  }
+  .petroom .close {
+    top: 11px;
+  }
+  .petroom h2:after {
+    display: none;
+  }
+  .petroom footer {
+    flex-direction: column;
+  }
+  .petroom footer .action {
+    width: 100%;
+  }
+  #petDeck .portrait {
+    border-radius: 12px;
+  }
+  #petDeck .ordinal {
+    font-size: 15px;
+    top: 5%;
+  }
+  #menu .extras .sub {
+    font-size: 4.3vw;
+  }
+}
+@media (max-height: 495px) and (orientation: landscape) {
+  #panel.petroom {
+    padding: 15px 22px 18px;
+  }
+  .petroom h2 {
+    font-size: 29px;
+  }
+  .petroom .close {
+    top: 10px;
+    width: 33px;
+  }
+  .petroom footer {
+    margin-top: 14px;
+  }
+  #petDeck .portrait {
+    height: min(46vh, 26vw);
+  }
+  .petroom footer .action {
+    font-size: 19px;
+  }
+}
+.petTop {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 49px clamp(12px, 2.2vh, 18px) 0;
+}
+.petTop h2 {
+  flex: 1;
+  padding: 0;
+  white-space: nowrap;
+}
+.petPages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: clamp(21px, 3.8vh, 30px)/1 Race;
+  color: white;
+}
+.petPages span {
+  min-width: 1.65em;
+  text-align: center;
+  white-space: nowrap;
+}
+.petPages button {
+  display: grid;
+  place-items: center;
+  width: clamp(34px, 5vh, 41px);
+  aspect-ratio: 1;
+  border: 2px solid #041737;
+  border-radius: 50%;
+  padding: 0;
+  background: #ffda52;
+  box-shadow:
+    inset 0 -3px #f3a31a,
+    0 3px #041737;
+}
+.petPages button:before {
+  content: '';
+  display: block;
+  width: 30%;
+  aspect-ratio: 1;
+  border: solid #102245;
+  border-width: 0 4px 4px 0;
+  transform: translate(15%, -6%) rotate(135deg);
+}
+.petPages button:last-child:before {
+  transform: translate(-15%, -6%) rotate(-45deg);
+}
+.petPages button:hover {
+  background: #fff3a7;
+}
+#petDeck[data-count='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#petDeck[data-count='1'] {
+  grid-template-columns: 1fr;
+}
+#petDeck .portrait[data-pet='moose'] {
+  --card: #e63f25;
+  --bright: #ffcf63;
+  --halo: #fff9db;
+}
+#petDeck .portrait[data-pet='mira'] {
+  --card: #1763bd;
+  --bright: #72f4fc;
+  --halo: #e6ffff;
+}
+#petDeck .portrait[data-pet='pepper'] {
+  --card: #6b30ce;
+  --bright: #f89eed;
+  --halo: #fbe6fb;
+}
+#petDeck .portrait[data-pet='gaara'] {
+  --card: #028782;
+  --bright: #70f5ad;
+  --halo: #eefee8;
+}
+#petDeck .portrait[data-pet='theo'] {
+  --card: #f12253;
+  --bright: #ffb458;
+  --halo: #fffedd;
+}
+#petDeck .portrait[data-pet='milo'] {
+  --card: #4f50cb;
+  --bright: #78dbff;
+  --halo: #e4ffff;
+}
+#petDeck .portrait[data-pet='potato'] {
+  --card: #ef4422;
+  --bright: #ffcb56;
+  --halo: #fff8d9;
+}
+#petDeck .portrait[data-pet='beavis'] {
+  --card: #0862bb;
+  --bright: #4ff6ea;
+  --halo: #edfffb;
+}
+#petDeck .portrait[data-pet='buddy'] {
+  --card: #e47322;
+  --bright: #ffda65;
+  --halo: #fffbee;
+}
+@media (min-aspect-ratio: 1/1) {
+  #petDeck[data-count='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* Keep the paging arrows under the pointer on the shorter last page. */
+@media (max-aspect-ratio: 1/1) {
+  #petDeck[data-count='3'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #petDeck[data-count='3'] .portrait:last-child {
+    grid-column: 1 / -1;
+  }
+  #petDeck[data-count='2'] {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 660px) {
+  .petTop {
+    gap: 4px;
+    padding-right: 42px;
+  }
+  .petTop h2 {
+    font-size: clamp(20px, 6.25vw, 33px);
+  }
+  .petPages {
+    gap: 3px;
+    font-size: 19px;
+  }
+  .petPages button {
+    width: 31px;
+  }
+  .petroom .close {
+    right: 12px;
+    top: 14px;
+    width: 32px;
+  }
+}

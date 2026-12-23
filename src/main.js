@@ -2,6 +2,8 @@ import { courses, course } from './courses.js';
 import { recordType, recorder } from './save.js';
 import { newRace, advance, rank, items, details, dt, clamp } from './race.js';
 import { Stage } from './stage.js';
+import { Showroom } from './pets/showroom.js';
+import { pets, localSeed } from './rivals.js';
 import { HUD, ordinal, tint, clock } from './hud.js';
 import { Voice } from './voice.js';
 import { awards } from './awards.js';
@@ -299,7 +301,7 @@ function chooseTrack(back, go = false, online = false) {
       } else {
         setTrack(next);
         remember('track', next.id);
-        if (go) local(ids.length);
+        if (go) local(ids.length, g.rs.length);
         else leave();
       }
     };
@@ -362,23 +364,51 @@ function begin(players, state) {
   screens('race');
   if (g) render(g);
 }
-async function local(n) {
+async function local(n, gridSize = 6, beside) {
   activated();
   hidePanel();
   if (!(await ready())) return;
   begin(
     n === 1 ? [0] : [0, 1],
-    newRace(
-      n === 1 ? ['You'] : ['P1', 'P2'],
-      Math.floor(Math.random() * 4294967295),
-      6,
-      selected.id,
-    ),
+    newRace(n === 1 ? ['You'] : ['P1', 'P2'], localSeed(beside), gridSize, selected.id),
   );
 }
 $('solo').onclick = () => local(1);
 $('split').onclick = splitMenu;
 $('help').onclick = () => help();
+let showroom;
+let neighbour = pets.find((p) => location.hash === '#pet-' + p.id)?.id;
+function showPets() {
+  const close = () => {
+    hidePanel();
+    $('pets').focus({ preventScroll: true });
+  };
+  modal(
+    'Meet the pets',
+    '<div id="petDeck"></div><footer><span class="guide">Drag to turn &nbsp;•&nbsp; Tap to zoom</span>' +
+      btn('racePets', 'Race the pets', null, 'gold') +
+      '</footer>',
+    close,
+  );
+  $('panel').className = 'petroom';
+  try {
+    showroom ??= new Showroom();
+    showroom.open($('petDeck'), neighbour);
+    $('racePets').onclick = () => {
+      local(1, pets.length + 1, neighbour);
+      neighbour = undefined;
+    };
+    $('racePets').focus({ preventScroll: true });
+  } catch (e) {
+    console.error(e);
+    modal(
+      'Pit stop',
+      '<p>The 3D preview needs WebGL 2. Try opening the game with graphics acceleration enabled.</p>',
+      close,
+    );
+  }
+}
+$('pets').onclick = showPets;
 $('pause').onclick = pause;
 function resume() {
   resetInput();
@@ -416,7 +446,7 @@ function pause() {
   refreshMic();
   bind({
     cont: resume,
-    again: () => local(ids.length),
+    again: () => local(ids.length, g.rs.length),
     exit: home,
     a2: () => {
       muted = !muted;
@@ -505,7 +535,7 @@ function results() {
   bind({
     rematch: () => {
       if (network) tell({ type: 'start' });
-      else local(ids.length);
+      else local(ids.length, g.rs.length);
     },
     watch: () =>
       network && lobby.id === lobby.host ? tell({ type: 'replay' }) : watchReplay(false),
@@ -635,6 +665,7 @@ function step(time) {
   requestAnimationFrame(step);
   let elapsed = clamp((time - stamp) / 1000, 0, 0.23);
   stamp = time;
+  if (mode === 'menu' && showroom?.canvas.isConnected) showroom.draw(time / 1000, elapsed);
   if (mode === 'replay') {
     let best = replay.best;
     playhead += elapsed * 0.5;
@@ -1163,5 +1194,6 @@ async function connect(type) {
   }
 }
 $('party').onclick = () => party();
+if (location.hash === '#pet-drivers' || neighbour) showPets();
 if (/^#[A-Za-z0-9]{4}$/.test(location.hash)) party(location.hash.slice(1));
 requestAnimationFrame(step);
