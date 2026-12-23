@@ -1,6 +1,7 @@
 // node hosted-test.mjs [https://your-production-domain]
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { globalAgent } from 'node:https';
 import WebSocket from 'ws';
 
 const remote = process.argv[2];
@@ -16,7 +17,11 @@ const endpoint = (remote ? origin.replace(/^https/, 'wss') :
 const clients = new Set();
 async function dial(from = origin) {
   const ws = new WebSocket(endpoint, {
-    origin: from, headers: { Host: new URL(origin).host }, handshakeTimeout: 10000,
+    // Use the configured HTTPS transport for the deployed game, including CI proxies.
+    agent: remote ? globalAgent : undefined,
+    origin: from,
+    headers: { Host: new URL(origin).host },
+    handshakeTimeout: 15000,
   });
   clients.add(ws);
   ws.on('error', () => {});

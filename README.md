@@ -4,7 +4,7 @@ Race a rocket-powered shopping cart through **Wholesale Warfare**, a three-lap s
 
 ## Play online
 
-Open the deployed game, choose **Race room**, enter a name and click **Create room**. Share the invite from the lobby. Your friends can open it in a browser, pick a name and choose **Join room**. Start when everyone is in. Proximity chat defaults on and uses push-to-talk. Hold **V** or the mic button after allowing microphone access.
+Open [Cleanup on Lap Three](https://cleanup-on-lap-three.vercel.app/), choose **Race room**, enter a name and click **Create room**. Share the invite from the lobby. Your friends can open it in a browser, pick a name and choose **Join room**. Start when everyone is in. Proximity chat defaults on and uses push-to-talk. Hold **V** or the mic button after allowing microphone access.
 
 ## Run a local copy
 
@@ -81,7 +81,7 @@ node hosted-test.mjs
 
 The build writes a hosted client to `dist/index.html` and a separate standalone client and Node host in the project root. Vercel serves the page and runs the WebSocket endpoint in `api/race.js`. Both hosts use `lib/rooms.js`. No tunnel or environment variables are needed for the hosted game.
 
-Rooms are temporary and run in memory in a single region. Connections can land on different workers, so a join retries a missing room up to four times. The function has an 800-second connection limit. Create a new room if the session expires. For a long game night or a busy deployment, use the single-process host described above or add shared room coordination. Test a deployment with `node hosted-test.mjs https://your-domain`. This creates a short two-client race, sends one synthetic audio packet and closes both connections.
+Rooms are temporary and run in memory in a single region. Connections can land on different workers, so a join retries a missing room up to four times. The function has an 800-second connection limit. Create a new room if the session expires. For a long game night or a busy deployment, use the single-process host described above or add shared room coordination. Test production with `node hosted-test.mjs https://cleanup-on-lap-three.vercel.app` or substitute your deployment URL. This creates a short two-client race, sends one synthetic audio packet and closes both connections.
 
 ### Simulation
 
