@@ -1,3 +1,4 @@
+import { courses, course } from './courses.js';
 import { recordType, recorder } from './save.js';
 import { newRace, advance, rank, items, details, dt, clamp } from './race.js';
 import { Stage } from './stage.js';
@@ -226,7 +227,7 @@ function help(back = hidePanel) {
     'How to play',
     '<p>Three laps. The carts accelerate on their own. Get to checkout first.</p>' +
       keyguide +
-      '<hr><p><strong>Slide into a turn.</strong> Hold drift while steering, then release when the meter lights up. Drift off a ramp to flip and earn a landing boost.</p><p><strong>Reach for a rival.</strong> Tap grab beside a cart to swap items and send it spinning. Hold to grab the next racer in reach. Honk to send a goose back.</p><p><strong>Scare the staff.</strong> Honk just before a forklift or floor scrubber hits you. Make it jump and get a boost. Give the horn a second to recharge.</p><p><strong>Refill at a floating bag.</strong> Use your item first. Broken displays stay broken for all three laps.</p><p>On a gamepad, steer with the left stick. A drifts, B grabs, X uses an item, Y honks and the left trigger brakes. Esc pauses local races. Proximity chat starts on in race rooms. Allow the mic, then hold V to talk to nearby racers. After finishing, press C to switch between racers still on the track.</p><hr><h3>In the basket</h3><div class="itemgrid">' +
+      '<hr><p><strong>Slide into a turn.</strong> Hold drift while steering, then release when the meter lights up. Drift off a ramp to flip and earn a landing boost.</p><p><strong>Reach for a rival.</strong> Tap grab beside a cart to swap items and send it spinning. Hold to grab the next racer in reach. Honk to send a goose back.</p><p><strong>Scare the staff.</strong> Honk just before a forklift, scrubber, penguin, crab or rubber duck hits you. Make it jump and get a boost. Give the horn a second to recharge.</p><p><strong>Take a field trip.</strong> Drift through the blue ice to keep your grip. Aim at the giant ducks on the pier to launch, then drift in midair to flip.</p><p><strong>Refill at a floating bag.</strong> Use your item first. Broken displays stay broken for all three laps.</p><p>On a gamepad, steer with the left stick. A drifts, B grabs, X uses an item, Y honks and the left trigger brakes. Esc pauses local races. Proximity chat starts on in race rooms. Allow the mic, then hold V to talk to nearby racers. After finishing, press C to switch between racers still on the track.</p><hr><h3>In the basket</h3><div class="itemgrid">' +
       items.map((x, i) => '<div><b>' + x + '</b>' + details[i] + '</div>').join('') +
       '</div><div class="stack">' +
       btn('got', 'Got it', 0, 'gold') +
@@ -235,10 +236,81 @@ function help(back = hidePanel) {
   );
   $('got').onclick = back;
 }
+// A single click still starts Quick Race. Guests inherit the host's choice
+// without overwriting their own local track or touching their mic preference.
+const previews = {
+  market: '@@PREVIEW_market@@',
+  frost: '@@PREVIEW_frost@@',
+  pier: '@@PREVIEW_pier@@',
+};
+let selected = course(get('track')),
+  pickingForRoom = false;
+function ticket(road, canChoose = true) {
+  return `<img alt="" src="data:image/webp;base64,${previews[road.id]}">
+    <span><small>${canChoose ? 'Change track' : 'Race track'}</small><strong>${road.name}</strong></span>
+    ${canChoose ? '<svg viewBox="0 0 16 24" aria-hidden="true"><path d="M0 1h6l9 11-9 11H0l8-11z"/></svg>' : ''}`;
+}
+function setTrack(road) {
+  selected = road;
+  $('tracks').innerHTML = ticket(road);
+  $('tracks').setAttribute('aria-label', 'Change track, currently ' + road.name);
+}
+setTrack(selected);
+function trackRow(road, canChoose = true) {
+  return canChoose
+    ? `<button id="chooseTrack" class="ticket strip">${ticket(road)}</button>`
+    : `<div class="ticket strip" aria-live="polite">${ticket(road, false)}</div>`;
+}
+function chooseTrack(back, go = false, online = false) {
+  const active = online ? course(lobby.track) : selected;
+  pickingForRoom = online;
+  const leave = () => {
+    pickingForRoom = false;
+    back();
+  };
+  modal(
+    go ? 'Race on…' : 'Pick a track',
+    '<div class="courses">' +
+      courses
+        .map((road) => {
+          const line = road.outline
+            .map(([x, y]) => (x * 100).toFixed(1) + ',' + (y * 100).toFixed(1))
+            .join(' ');
+          return `<button class="course" data-track="${road.id}" style="--accent:${road.accent}" aria-pressed="${road === active}">
+      <span class="cover"><img alt="" src="data:image/webp;base64,${previews[road.id]}">
+        <span class="route"><svg viewBox="-4 -4 108 108" aria-hidden="true"><polygon points="${line}"/></svg></span>
+        <b>${road === active ? 'Selected' : '0' + (road.index + 1)}</b>
+      </span>
+      <span class="details"><small>${road.tag} &nbsp; / &nbsp; 3 laps</small><strong>${road.name}</strong><span>${road.tip}</span></span>
+      </button>`;
+        })
+        .join('') +
+      '</div>',
+    leave,
+  );
+  $('panel').className = 'choose';
+  $('panel').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+  for (const btn of $('panel').querySelectorAll('[data-track]')) {
+    btn.onclick = () => {
+      const next = course(btn.dataset.track);
+      if (online) {
+        if (next !== active) tell({ type: 'track', track: next.id });
+        leave();
+      } else {
+        setTrack(next);
+        remember('track', next.id);
+        if (go) local(ids.length);
+        else leave();
+      }
+    };
+  }
+}
+$('tracks').onclick = () => chooseTrack(hidePanel);
 function splitMenu() {
   modal(
     'Split screen',
-    '<p>Two raccoons, one keyboard. Four bots will happily make things worse.</p>' +
+    trackRow(selected) +
+      '<p>Two raccoons, one keyboard. Four bots will happily make things worse.</p>' +
       keyguide +
       '<p>Both carts accelerate automatically. Hold drift through a turn, then release for a boost. Honk if a goose lands on you.</p><p>One connected gamepad drives P2. Two gamepads drive both carts.</p><div class="stack">' +
       btn('go', 'Race together', 0, 'gold') +
@@ -246,6 +318,7 @@ function splitMenu() {
     hidePanel,
   );
   $('go').onclick = () => local(2);
+  $('chooseTrack').onclick = () => chooseTrack(splitMenu);
 }
 async function ready() {
   if (stage) return true;
@@ -295,7 +368,12 @@ async function local(n) {
   if (!(await ready())) return;
   begin(
     n === 1 ? [0] : [0, 1],
-    newRace(n === 1 ? ['You'] : ['P1', 'P2'], Math.floor(Math.random() * 4294967295)),
+    newRace(
+      n === 1 ? ['You'] : ['P1', 'P2'],
+      Math.floor(Math.random() * 4294967295),
+      6,
+      selected.id,
+    ),
   );
 }
 $('solo').onclick = () => local(1);
@@ -410,16 +488,16 @@ function results() {
       : me.place
         ? ordinal(me.place) + ' place'
         : 'Checked out',
-    `<div class="checkout"><section><div class="eyebrow">Wholesale Warfare &nbsp; / &nbsp; Final receipt</div>
+    `<div class="checkout"><section><div class="eyebrow">${course(g.track).name} &nbsp; / &nbsp; Final receipt</div>
       ${rows(rs)}
-      <footer><span>Total store damage</span><b>${money(total)}</b></footer>
+      <footer><span>Total damage</span><b>${money(total)}</b></footer>
       <div class="stats">${ids.length > 1 ? 'Together · ' : ''}${stats}</div></section>
       <section><div class="eyebrow">Staff awards</div><div class="honours">${prizes()}</div></section></div>
       <div class="row podium">
       ${btn('rematch', net ? 'Rematch' : 'Race again', 0, 'gold')}
       ${replay?.best ? btn('watch', 'Security cam', 0, 'blue') : ''}
       ${replay?.best && recordType() ? '<button class="mini" id="saveClip">' + (clipFile ? 'Download clip' : 'Save clip') + '</button>' : ''}
-      ${net ? '<button class="mini" id="waitingRoom">Room</button>' : ''}
+      ${net ? '<button class="mini" id="waitingRoom">Room</button>' : '<button class="mini" id="nextTrack">Change track</button>'}
       <button class="mini" id="backHome">${net ? 'Leave' : 'Main menu'}</button>
       </div><p id="error" role="alert"></p>`,
   );
@@ -429,10 +507,12 @@ function results() {
       if (network) tell({ type: 'start' });
       else local(ids.length);
     },
-    watch: () => (network && lobby.id === lobby.host ? tell({ type: 'replay' }) : watchReplay(false)),
+    watch: () =>
+      network && lobby.id === lobby.host ? tell({ type: 'replay' }) : watchReplay(false),
     saveClip: () => (clipFile ? downloadClip() : watchReplay(true)),
     backHome: home,
     waitingRoom: showLobby,
+    nextTrack: () => chooseTrack(results, true),
   });
   updateHost();
 }
@@ -444,8 +524,11 @@ function updateHost() {
     ? 'Awaiting host'
     : lobby.players.length < 2
       ? 'Need 2 racers'
-      : 'Rematch';
-  if ($('watch')) $('watch').firstElementChild.textContent = host ? 'Replay for all' : 'Watch again';
+      : lobby.track && lobby.track !== g?.track
+        ? 'Start ' + course(lobby.track).name
+        : 'Rematch';
+  if ($('watch'))
+    $('watch').firstElementChild.textContent = host ? 'Replay for all' : 'Watch again';
 }
 function downloadClip() {
   if (!clipFile) return;
@@ -485,7 +568,8 @@ function watchReplay(save = false) {
       });
     } catch {
       results();
-      $('error').textContent = 'This browser could not start recording. The replay is still available.';
+      $('error').textContent =
+        'This browser could not start recording. The replay is still available.';
     }
   }
 }
@@ -752,6 +836,7 @@ addEventListener('resize', () => {
   if (stage && g && mode === 'pause') render(g);
 });
 function disconnect() {
+  pickingForRoom = false;
   voice.disable();
   listeners = [];
   roomTape = null;
@@ -768,7 +853,11 @@ function failure(msg) {
   home();
   modal(
     'Pit stop',
-    '<p>' + esc(msg) + '</p><div class="stack">' + btn('roomRetry', 'Race room', 0, 'blue') + '</div>',
+    '<p>' +
+      esc(msg) +
+      '</p><div class="stack">' +
+      btn('roomRetry', 'Race room', 0, 'blue') +
+      '</div>',
     home,
   );
   $('roomRetry').onclick = () => party();
@@ -836,7 +925,13 @@ function updateRadio() {
   if (!live) return;
   const active = listeners.filter((p) => p.id !== ids[0] && p.voice && voice.speaking(p.id));
   const listening = listeners.some((p) => p.id !== ids[0] && p.voice);
-  const label = voice.talking ? (g.rs[ids[0]].done ? 'At finish' : 'On air') : touch ? 'Hold' : 'Hold V';
+  const label = voice.talking
+    ? g.rs[ids[0]].done
+      ? 'At finish'
+      : 'On air'
+    : touch
+      ? 'Hold'
+      : 'Hold V';
   const text = active.length
     ? active
         .slice(0, 2)
@@ -845,7 +940,8 @@ function updateRadio() {
     : listening
       ? ''
       : 'Solo mic';
-  if ($('talk').lastElementChild.textContent !== label) $('talk').lastElementChild.textContent = label;
+  if ($('talk').lastElementChild.textContent !== label)
+    $('talk').lastElementChild.textContent = label;
   if ($('speakers').textContent !== text) $('speakers').textContent = text;
   radio.classList.toggle('live', voice.talking);
 }
@@ -860,6 +956,7 @@ function showLobby() {
     `<div class="invite"><div><div class="eyebrow">Room code</div><div id="roomCode">${esc(lobby.code)}</div></div>
     <label>${online ? 'Send this invite to your crew' : lobby.lan ? 'Invite friends on the same Wi-Fi' : 'Local test • Open in another window'}<input aria-label="Invite address" readonly id="invite" value="${esc(link)}"></label>
     <button class="mini" id="copy">Copy link</button></div>
+    ${trackRow(course(lobby.track), host)}
     <div class="eyebrow">${lobby.players.length} of 12 racers</div>
     <div class="roster">${lobby.players
       .map(
@@ -882,6 +979,7 @@ function showLobby() {
   bind({
     leave: home,
     toResults: results,
+    chooseTrack: () => chooseTrack(showLobby, false, true),
     startNet: () => tell({ type: 'start' }),
     copy: async () => {
       $('invite').select();
@@ -990,19 +1088,24 @@ async function connect(type) {
     let ws;
     try {
       ws = network = new WebSocket(
-        (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + (__HOSTED__ ? '/api/race' : '/race'),
+        (location.protocol === 'https:' ? 'wss' : 'ws') +
+          '://' +
+          location.host +
+          (__HOSTED__ ? '/api/race' : '/race'),
       );
     } catch {
       failure('Could not connect. Reopen the game and try again.');
       return;
     }
     ws.binaryType = 'arraybuffer';
-    ws.onopen = () => tell({ type, name, code });
+    ws.onopen = () => tell({ type, name, code, track: selected.id, version: 2 });
     ws.onclose = () => failure('Lost connection. Check the room host and rejoin after the race.');
     ws.onerror = () =>
-      failure(__HOSTED__
-        ? 'Could not reach the race server. Check your connection and try again.'
-        : 'Could not reach a room host. Make sure you opened the address printed by serve.cjs.');
+      failure(
+        __HOSTED__
+          ? 'Could not reach the race server. Check your connection and try again.'
+          : 'Could not reach a room host. Make sure you opened the address printed by serve.cjs.',
+      );
     ws.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) {
         if (mode === 'race' && $('scrim').hidden) voice.receive(e.data);
@@ -1013,6 +1116,7 @@ async function connect(type) {
         // Wait for a successful entry. Roster updates and rematches never retry.
         const firstEntry = !lobby;
         lobby = m;
+        if (pickingForRoom && lobby.host === lobby.id) return;
         if (
           (mode === 'race' || mode === 'replay' || mode === 'results') &&
           m.phase === 'results' &&
@@ -1041,9 +1145,12 @@ async function connect(type) {
         if (__HOSTED__ && type === 'join' && !lobby && m.reason === 'missing' && attempt < 4) {
           disconnect();
           $('error').textContent = 'Looking for your crew…';
-          setTimeout(() => {
-            if ($('create') === form && !network) dial(attempt + 1);
-          }, 200 + attempt * 150);
+          setTimeout(
+            () => {
+              if ($('create') === form && !network) dial(attempt + 1);
+            },
+            200 + attempt * 150,
+          );
           return;
         }
         if ($('error')) $('error').textContent = m.message;

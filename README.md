@@ -1,10 +1,20 @@
 # Cleanup on Lap Three!
 
-Race a rocket-powered shopping cart through **Wholesale Warfare**, a three-lap supermarket circuit. The store provides the cart. You provide the liability.
+Race a rocket-powered shopping cart on three different three-lap circuits. The store provides the cart. You provide the liability.
 
 ## Play online
 
 Open [Cleanup on Lap Three](https://cleanup-on-lap-three.vercel.app/), choose **Race room**, enter a name and click **Create room**. Share the invite from the lobby. Your friends can open it in a browser, pick a name and choose **Join room**. Start when everyone is in. Proximity chat defaults on and uses push-to-talk. Hold **V** or the mic button after allowing microphone access.
+
+## Pick a track
+
+Choose **Change track** on the title screen, then hit **Quick race** or **Split screen**. Your browser remembers the local pick. Use **Change track** on a local receipt to start a race on another course.
+
+- **Wholesale Warfare** takes you through the original supermarket. Honk to scare the forklifts and scrubbers.
+- **Freezer Burn** climbs through ice arches under the aurora. Drift while steering to regain grip on the blue patches. Honk at a sliding penguin just before impact and watch it take flight.
+- **Pier Pressure** runs along the carnival boardwalk. The crabs are hostile. Hit a giant rubber duck and hold drift in the air to turn the impact into a flip and a landing boost.
+
+In multiplayer the host selects a track in the lobby. Between races, choose **Room → Change track** and start again with the same invite. The replay always uses the track you just raced.
 
 ## Run a local copy
 
@@ -81,7 +91,7 @@ node hosted-test.mjs
 
 The build writes a hosted client to `dist/index.html` and a separate standalone client and Node host in the project root. Vercel serves the page and runs the WebSocket endpoint in `api/race.js`. Both hosts use `lib/rooms.js`. No tunnel or environment variables are needed for the hosted game.
 
-Rooms are temporary and run in memory in a single region. Connections can land on different workers, so a join retries a missing room up to four times. The function has an 800-second connection limit. Create a new room if the session expires. For a long game night or a busy deployment, use the single-process host described above or add shared room coordination. Test production with `node hosted-test.mjs https://cleanup-on-lap-three.vercel.app` or substitute your deployment URL. This creates a short two-client race, sends one synthetic audio packet and closes both connections.
+Rooms are temporary and run in memory in a single region. Connections can land on different workers, so a join retries a missing room up to four times. The function has an 800-second connection limit. Create a new room if the session expires. For a long game night or a busy deployment, use the single-process host described above or add shared room coordination. Test production with `node hosted-test.mjs https://cleanup-on-lap-three.vercel.app` or substitute your deployment URL. This checks host-only course selection and a two-client race with one synthetic audio packet. Add `--tour` for two complete races with replays and a course change in the same room.
 
 ### Simulation
 

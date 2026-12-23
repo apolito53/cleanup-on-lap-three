@@ -23,8 +23,9 @@ import {
   max,
   PI,
 } from './cast.js';
-import { near, rank, at, diff, rng, L, objX } from './race.js';
-import { market, paint, put } from './market.js';
+import { diff, rng } from './race.js';
+import { course } from './courses.js';
+import { market, paint } from './market.js';
 const soft = paint(96, 96, (c, w, h) => {
   let a = c.createRadialGradient(48, 48, 4, 48, 48, 48);
   a.addColorStop(0, '#0c1733d9');
@@ -86,7 +87,7 @@ function van(parent, id) {
   return Object.assign(a, { ground, shade, extra, bees, parasol, plug, rope, tip, magnet });
 }
 const eco = () => matchMedia('(pointer:coarse)').matches;
-function sync(a, r, q) {
+function sync(a, r, q, { put, road: { at, ramps } }) {
   let t = q.t;
   a.root.visible = a.ground.visible = a.extra.visible = true;
   put(a.root, r.s, r.x, r.y);
@@ -94,7 +95,8 @@ function sync(a, r, q) {
   put(a.ground, r.s, r.x);
   a.shade.scale.set(3.16 / (1 + r.y * 0.18), 3.89 / (1 + r.y * 0.18), 1);
   const spin = r.spin * PI * 2 * min(1, r.slam / 0.615);
-  a.root.rotation.y += spin - (r.drift ? r.driftSign * 0.25 : 0) + (r.lock ? 0.156 * sin(t * 26) : 0);
+  a.root.rotation.y +=
+    spin - (r.drift ? r.driftSign * 0.25 : 0) + (r.lock ? 0.156 * sin(t * 26) : 0);
   let roll = r.flip * PI * 2;
   let ramp = 0.0;
   if (!r.air)
@@ -151,8 +153,6 @@ function sync(a, r, q) {
       m.material.opacity = 1 - f;
     });
 }
-import { obstacles } from './race.js';
-const ramps = obstacles.filter((o) => o.type === 'ramp');
 function trail(scn) {
   let count = 600,
     o = new T.Object3D(),
@@ -171,7 +171,7 @@ function trail(scn) {
     m.setMatrixAt(k, o.matrix);
     m.setColorAt(k++, col.set(c));
   }
-  return (q, events, views) => {
+  return (q, events, views, at) => {
     k = 0;
     for (let e of events) {
       let t = q.t - e.t;
@@ -203,9 +203,13 @@ function trail(scn) {
           cans ? 0.21 : d * 0.43,
           i + t * 12,
           cans
-            ? i % 3
-              ? 0xfc3926
-              : 0xffd871
+            ? q.track === 'frost'
+              ? [0x65dffe, 0xf8ffff, 0x8aa6ff][i % 3]
+              : q.track === 'pier'
+                ? [0xff5697, 0xffec9c, 0x46f4d6][i % 3]
+                : i % 3
+                  ? 0xfc3926
+                  : 0xffd871
             : paper
               ? [0xff3376, 0xffce21, 0x21ecfc, 0xa34dff][i % 4]
               : i % 2
@@ -215,7 +219,7 @@ function trail(scn) {
       }
     }
     for (let r of q.rs)
-      if (r.drift || r.boost > 0.05 || r.lock) {
+      if (r.drift || r.boost > 0.05 || r.lock || r.ice) {
         for (let j = 0; j < 13; j++) {
           let f = (q.t * 4 + j * 0.137) % 1,
             k = j % 2 ? 1 : -1;
@@ -254,15 +258,36 @@ export class Stage {
     this.scene.background = new T.Color(0xb0e7fb);
     this.scene.fog = new T.Fog(0xc9ecfd, 18, 83);
     lights(this.scene);
-    this.market = market(this.scene);
+    this.worlds = new Map();
     this.cars = [];
     this.trail = trail(this.scene);
     this.cams = [0, 1].map(() => new T.PerspectiveCamera(63, 1, 0.082, 98));
-    for (let { o, g } of this.market.props)
-      shadow(g, o.type === 'gift' ? 2.31 : 3.44, o.type === 'gift' ? 1.63 : 2.44).position.y =
-        o.type === 'gift' ? -1.07 : 0.053;
     this.size = 0;
     this.eco = eco();
+  }
+  select(id) {
+    const road = course(id);
+    if (this.market?.road === road) return;
+    // Keep one lazy world per track. Cars, particles and the GL context are shared.
+    if (this.market) this.scene.remove(this.market.root);
+    if (!this.worlds.has(road.id)) {
+      const root = group();
+      const world = market(root, road);
+      world.root = root;
+      for (let { o, g } of world.props)
+        shadow(g, o.type === 'gift' ? 2.31 : 3.44, o.type === 'gift' ? 1.63 : 2.44).position.y =
+          o.type === 'gift' ? -1.07 : 0.053;
+      this.worlds.set(road.id, world);
+    }
+    this.market = this.worlds.get(road.id);
+    this.scene.add(this.market.root);
+    this.scene.fog =
+      road.id === 'frost'
+        ? new T.Fog(0x888dd6, 29, 118)
+        : road.id === 'pier'
+          ? new T.Fog(0xffc297, 36, 134)
+          : new T.Fog(0xc9ecfd, 18, 83);
+    for (const cam of this.cams) cam.far = road.id === 'market' ? 98 : 375;
   }
   resize(w, h) {
     let s = min(
@@ -276,17 +301,19 @@ export class Stage {
     }
   }
   show(q, ids, boxes, events, replay = false) {
+    this.select(q.track);
+    const { at } = this.market.road;
     let views = ids.map((id) => q.rs[id]),
       scene = this.scene;
     while (this.cars.length < q.rs.length) this.cars.push(van(scene, this.cars.length));
     this.cars.forEach((a, i) => {
       let r = q.rs[i];
-      if (r && views.some((b) => abs(diff(r.s - b.s - 21)) < 44)) sync(a, r, q);
+      if (r && views.some((b) => abs(diff(r.s - b.s - 21)) < 44)) sync(a, r, q, this.market);
       else for (let g of [a.root, a.ground, a.extra, a.plug]) g.visible = false;
     });
     const forward = replay?.type === 'panic';
-    this.market.update(q, views, replay && !forward);
-    this.trail(q, events, views);
+    this.market.update(q, views, replay && !forward, events);
+    this.trail(q, events, views, at);
     let gpu = this.gpu,
       canvas = gpu.domElement,
       w = canvas.width,
@@ -315,7 +342,11 @@ export class Stage {
         // Face into the oncoming machine so it never jumps through the lens.
         const focus = clamp(1 - abs(q.t - (replay.setup ?? replay.at) - 0.16) * 1.4, 0, 1);
         p = at(r.s - 7.45, clamp(r.x - replay.dir * 2.22, -7.55, 7.55), 3.65 + r.y * 0.52);
-        goal = at(r.s + 2.6, r.x * 0.93 + replay.dir * focus * 1.6, 1.42 + r.y * 0.5 + focus * 0.59);
+        goal = at(
+          r.s + 2.6,
+          r.x * 0.93 + replay.dir * focus * 1.6,
+          1.42 + r.y * 0.5 + focus * 0.59,
+        );
       } else if (replay) {
         let pivot = replay.frames[Math.floor(replay.frames.length / 2)].rs[r.id];
         let side = pivot.x > 0 ? -1 : 1;
@@ -353,7 +384,9 @@ export class Stage {
         const d = diff(o.s - r.s);
         g.visible =
           !q.broken[o.id] &&
-          (replay && !forward ? d < 1.2 && d > -38 : d > (q.panics?.[o.id] ? -4.4 : -0.71) && d < 76);
+          (replay && !forward
+            ? d < 1.2 && d > -38
+            : d > (q.panics?.[o.id] ? -4.4 : -0.71) && d < 76);
       }
       gpu.render(scene, cam);
     }

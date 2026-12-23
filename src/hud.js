@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { colors, PI, clamp, abs, min, max, sin, cos } from './cast.js';
-import { L, near, rank, at, mod, diff, items, objX, obstacles } from './race.js';
+import { L, near, rank, mod, diff, items, objX } from './race.js';
+import { course } from './courses.js';
 const ink = '#081635',
   white = '#fffdf2',
   gold = '#ffce1c',
@@ -28,10 +29,9 @@ const victims = {
   chute: 'PARACHUTED!',
   plunger: 'PLUNGED!',
 };
-const machines = obstacles.filter((o) => o.type === 'lift' || o.type === 'cleaner');
 function danger(g, r) {
   if (r.inv || r.air || r.rearm || r.v < 4) return false;
-  return machines.some((o) => {
+  return course(g.track).movers.some((o) => {
     if (g.panics?.[o.id]) return false;
     const eta = (diff(o.s - r.s) - 1.13) / r.v;
     if (eta < 0 || eta > 0.56) return false;
@@ -40,6 +40,7 @@ function danger(g, r) {
   });
 }
 const known = [
+  'ice',
   'panic',
   'grab',
   'goose',
@@ -72,7 +73,18 @@ const pad = (c, x, y, w, h, r, f, s, sw = 2) => {
     c.stroke();
   }
 };
-function write(c, txt, x, y, sz, col = white, st = 0, align = 'center', font = 'Race', width = 2000) {
+function write(
+  c,
+  txt,
+  x,
+  y,
+  sz,
+  col = white,
+  st = 0,
+  align = 'center',
+  font = 'Race',
+  width = 2000,
+) {
   c.font = sz + 'px ' + font + ',sans-serif';
   c.textAlign = align;
   c.textBaseline = 'middle';
@@ -205,6 +217,7 @@ function speedlines(c, w, h, t, amt) {
   c.restore();
 }
 function tags(c, q, r, cam, w, h, target) {
+  const { at } = course(q.track);
   let a = new Vector3();
   for (let b of q.rs) {
     if (b === r) continue;
@@ -214,11 +227,22 @@ function tags(c, q, r, cam, w, h, target) {
     a.set(p.x, p.y, p.z).project(cam);
     let x = (a.x + 1) * w * 0.5,
       y = (1 - a.y) * h * 0.5;
-    if (x < 22 || x > w - 22 || y < 83 || y > h * 0.79 || (d < 2 && abs(x - w * 0.5) < 63)) continue;
+    if (x < 22 || x > w - 22 || y < 83 || y > h * 0.79 || (d < 2 && abs(x - w * 0.5) < 63))
+      continue;
     let aim = b === target && r.grabCD <= 0.03;
     let txt = aim ? 'GRAB!' : b.name;
     let bar = min(124, 14 + txt.length * 8.6);
-    pad(c, x - bar * 0.5, y - 23, bar, 20, 5, aim ? gold : '#0c1d39e3', aim ? ink : tint(b.id), 1.8);
+    pad(
+      c,
+      x - bar * 0.5,
+      y - 23,
+      bar,
+      20,
+      5,
+      aim ? gold : '#0c1d39e3',
+      aim ? ink : tint(b.id),
+      1.8,
+    );
     write(
       c,
       txt,
@@ -239,13 +263,13 @@ function tags(c, q, r, cam, w, h, target) {
     c.fill();
   }
 }
-const mapP = Array.from({ length: 132 }, (_, i) => at((i * L) / 132));
 function map(c, g, r, x, y, w, h) {
-  const project = (p) => [x + (w * (p.x + 9)) / 181, y + (h * (p.z + 111)) / 197];
+  const { at, outline, project } = course(g.track);
+  const plot = ([u, v]) => [x + w * u, y + h * v];
   c.save();
   c.lineJoin = 'round';
   c.beginPath();
-  for (let p of mapP) c.lineTo(...project(p));
+  for (let p of outline) c.lineTo(...plot(p));
   c.closePath();
   c.lineWidth = 10;
   c.strokeStyle = '#0a153dc5';
@@ -254,7 +278,7 @@ function map(c, g, r, x, y, w, h) {
   c.strokeStyle = '#f8ffffab';
   c.stroke();
   for (let b of [...g.rs.filter((a) => a !== r), r]) {
-    let [u, v] = project(at(b.s, b.x));
+    let [u, v] = plot(project(at(b.s, b.x)));
     if (b === r) disc(c, u, v, 8.7, white, 2);
     disc(c, u, v, b === r ? 5.8 : 4.9, tint(b.id), 1.2);
   }
@@ -441,7 +465,8 @@ export class HUD {
       let recent = [...events]
         .reverse()
         .filter(
-          (e) => e.t <= t && t - e.t < 1.36 && (e.id === id || e.to === id) && known.includes(e.type),
+          (e) =>
+            e.t <= t && t - e.t < 1.36 && (e.id === id || e.to === id) && known.includes(e.type),
         );
       recent.sort((a, b) => b.score - (t - b.t) * 4 - (a.score - (t - a.t) * 4));
       let e = recent[0],
@@ -478,7 +503,15 @@ export class HUD {
           t < 0 ? white : gold,
           13,
         );
-        if (t < 0) sign(c, w / 2, h * 0.204, 'WHOLESALE WARFARE', gold, min(w * 0.61, 267));
+        if (t < 0)
+          sign(
+            c,
+            w / 2,
+            h * 0.204,
+            course(g.track).name.toUpperCase(),
+            course(g.track).accent,
+            min(w * 0.61, 267),
+          );
       }
       if (spectator) {
         const name = r.name.toUpperCase();

@@ -296,7 +296,11 @@ export class Sound {
   setMuted(muted) {
     this.muted = !!muted;
     if (this.ac)
-      this.master.gain.setTargetAtTime(muted || document.hidden ? 0 : 0.89, this.ac.currentTime, 0.019);
+      this.master.gain.setTargetAtTime(
+        muted || document.hidden ? 0 : 0.89,
+        this.ac.currentTime,
+        0.019,
+      );
   }
   setMode(mode) {
     const was = this.mode;
@@ -305,7 +309,11 @@ export class Sound {
     if (mode === 'menu' || (mode === 'race' && was !== 'pause')) this.reset();
     if (!this.ac) return;
     const t = this.ac.currentTime;
-    this.bus.gain.setTargetAtTime(mode === 'pause' ? 0.018 : mode === 'replay' ? 0.55 : 1, t, 0.035);
+    this.bus.gain.setTargetAtTime(
+      mode === 'pause' ? 0.018 : mode === 'replay' ? 0.55 : 1,
+      t,
+      0.035,
+    );
     if (mode === 'results') {
       for (const [i, n] of [65, 69, 72, 74, 77, 81].entries()) {
         this.note(t + i * 0.077, mtof(n), i < 4 ? 0.23 : 0.64, 0.109, 'key');
@@ -356,7 +364,11 @@ export class Sound {
     this.voice(o, t, d, amp, attack, hold, filter);
   }
   beat(t, step) {
-    const b = Math.floor(step / 16) % progression.length,
+    // Rearrange the checkout motif for each location. Cold storage opens
+    // on the minor bridge, while the pier opens on the bright last chorus.
+    const frost = this.track === 'frost',
+      pier = this.track === 'pier';
+    const b = (Math.floor(step / 16) + (frost ? 16 : pier ? 24 : 0)) % progression.length,
       j = step % 16;
     if (j === 0 && this.fast) this.key = 2;
     const k = this.key,
@@ -397,12 +409,33 @@ export class Sound {
     if ((thin ? [6, 14] : [2, 7, 10, 14]).includes(j)) {
       bar.slice(1).forEach((n, i) => semis(n, 0.146, 0.033, 'key', i * 0.002));
     }
+    if (frost && [0, 5, 8, 13].includes(j)) {
+      const bell = bar[j === 0 ? 2 : j === 8 ? 4 : 3] + 12;
+      semis(bell, 0.31, 0.026, 'sine');
+      semis(bell + 12, 0.082, 0.012, 'key', 0.008);
+    }
+    if (pier && [2, 6, 10, 13, 15].includes(j)) {
+      // A lightly detuned steel pan answers the lead on the offbeats.
+      let pan = bar[1 + ((b + j) % 4)] + 12;
+      semis(pan, 0.145, 0.042, 'triangle', 0.004, 0.23);
+      semis(pan + 12, 0.093, 0.018, 'sine', 0.009, -0.11);
+    }
     const hit = melodies[b].find((a) => a[0] === j);
     if (hit) {
       let [, n, units = 2] = hit,
         length = units * (k ? 0.086 : 0.099) + 0.073;
       const front = b < 8 || b >= 24,
-        voice = front ? 'brass' : bridge ? 'key' : 'triangle';
+        voice = frost
+          ? 'key'
+          : pier
+            ? front
+              ? 'triangle'
+              : 'brass'
+            : front
+              ? 'brass'
+              : bridge
+                ? 'key'
+                : 'triangle';
       semis(n, length, front ? 0.072 : 0.085, voice, 0.003, front ? -0.41 : 0);
       semis(n + 12, length * 0.7, 0.027, 'sine', 0.008);
       if (k && b >= 24) semis(n - 12, length, 0.036, 'key', 0.013);
@@ -426,7 +459,8 @@ export class Sound {
     while (this.next < now + 0.155) {
       const t = this.next;
       this.beat(t + (this.step % 2 ? 0.01 : 0), this.step++);
-      this.next = t + 15 / (this.key ? 165 : 149);
+      const tempo = this.track === 'frost' ? 141 : this.track === 'pier' ? 155 : 149;
+      this.next = t + 15 / (tempo + (this.key ? 16 : 0));
     }
   }
   effect(e, volume) {
@@ -449,7 +483,16 @@ export class Sound {
       air(off, 1710, d, 0.107, 710, 1.71, 0.019, 0.42);
     };
     switch (e.type) {
+      case 'ice':
+        air(0, 6600, 0.46, 0.145, 1310);
+        [1108, 1479, 2217].forEach((f, j) => tone(0.05 * j, f, 0.19, 0.045, 'sine', f * 1.021));
+        break;
       case 'panic':
+        if (e.kind === 'penguin') {
+          honk(0.004, 406, 0.152);
+          honk(0.128, 611, 0.204);
+          break;
+        }
         // A machine trying to squeal in reverse gear, then a rubber wheel landing.
         tone(0, 392, 0.082, 0.143, 'reed', 1090, 0.6);
         tone(0.053, 1090, 0.211, 0.131, 'triangle', 394, 0.45);
@@ -489,6 +532,13 @@ export class Sound {
       case 'wall':
       case 'bump':
       case 'wham':
+        if (e.kind === 'duck') {
+          tone(0, 109, 0.215, 0.21, 'bass', 43, 0.06);
+          honk(0.016, 381, 0.108);
+          honk(0.134, 532, 0.27);
+          tone(0.043, 180, 0.56, 0.125, 'triangle', 1190, 0.52);
+          break;
+        }
         tone(0, 221, 0.25, 0.249, 'bass', 42, 0.028);
         air(0, 1840, 0.271, 0.33, 150);
         tone(0.016, 681, 0.113, 0.114, 'triangle', 323);
@@ -500,7 +550,8 @@ export class Sound {
         tone(0, 594, 0.068, 0.195, 'triangle', 98, 0.35);
         tone(0.042, 129, 0.267, 0.183, 'reed', 937, 0.45);
         air(0.02, 418, 0.191, 0.172, 3150, 2);
-        if (e.type === 'grab' && e.label.startsWith('YOINK')) tone(0.226, 1510, 0.152, 0.054, 'key');
+        if (e.type === 'grab' && e.label.startsWith('YOINK'))
+          tone(0.226, 1510, 0.152, 0.054, 'key');
         break;
       case 'miss':
         air(0, 430, 0.195, 0.15, 2604, 1.73);
@@ -540,13 +591,19 @@ export class Sound {
     }
   }
   update(g, ids, events = []) {
-    if (!this.ac || this.muted || document.hidden || (this.mode !== 'race' && this.mode !== 'replay'))
+    if (
+      !this.ac ||
+      this.muted ||
+      document.hidden ||
+      (this.mode !== 'race' && this.mode !== 'replay')
+    )
       return;
     const now = this.ac.currentTime,
       local = ids.map((id) => g.rs[id]).filter(Boolean);
     if (!local.length) return;
     if (this.mode === 'race') {
       if (g.t < this.lastT - 0.75) this.reset();
+      this.track = g.track;
       if (this.lastT < 0 && g.t < 0.42 && Math.floor(g.t) > Math.floor(this.lastT) && g.t >= -3) {
         const hz = g.t >= 0 ? 1046 : 523;
         this.note(now, hz, g.t >= 0 ? 0.443 : 0.21, 0.153, 'key', hz, 0.61);

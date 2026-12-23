@@ -1,3 +1,4 @@
+import { course, courses } from './src/courses.js';
 // Headless regressions for the same fixed-step simulation used by local and LAN play.
 import assert from 'node:assert/strict';
 import {
@@ -326,41 +327,44 @@ check('a single airborne record persists across shorter flights and the finish',
   step(g, 26);
   assert.equal(r.airtime, record);
 });
-check('awards survive the network, prioritize friends, credit ties and drop empty categories', () => {
-  const g = newRace(['P1', 'P2'], 25);
-  const [a, b, bot] = g.rs;
-  assert.deepEqual(awards(g), []);
-  Object.assign(a, { place: 2, done: 62 });
-  Object.assign(b, { place: 1, done: 61 });
-  Object.assign(bot, {
-    place: 3,
-    done: 64,
-    damage: 3000,
-    collisions: 40,
-    steals: 99,
-    airtime: 6,
-    geese: 50,
-  });
-  assert.deepEqual(
-    awards(g).map((x) => x.title),
-    ['Employee of the Month'],
-  );
-  Object.assign(a, { damage: 48, collisions: 1, steals: 3, airtime: 0.95 });
-  Object.assign(b, { damage: 89, collisions: 2, steals: 3, airtime: 1.2, geese: 1 });
-  const cards = awards(g);
-  assert.deepEqual(
-    cards.map((x) => x.id),
-    [0, 1, 1, 1, 1, 1],
-  );
-  assert.equal(cards[0].value, '$48');
-  assert.ok(cards[2].value.includes('tie'));
-  assert.equal(cards[3].value, '1 goose');
-  assert.equal(cards[5].value, '$89');
-  assert.deepEqual(awards(JSON.parse(JSON.stringify(snapshot(g)))), cards);
-  const solo = newRace(['Solo'], 7);
-  solo.rs[0].steals = solo.rs[1].steals = 1;
-  assert.equal(awards(solo).find((a) => a.title === 'Petty Theft').id, 0);
-});
+check(
+  'awards survive the network, prioritize friends, credit ties and drop empty categories',
+  () => {
+    const g = newRace(['P1', 'P2'], 25);
+    const [a, b, bot] = g.rs;
+    assert.deepEqual(awards(g), []);
+    Object.assign(a, { place: 2, done: 62 });
+    Object.assign(b, { place: 1, done: 61 });
+    Object.assign(bot, {
+      place: 3,
+      done: 64,
+      damage: 3000,
+      collisions: 40,
+      steals: 99,
+      airtime: 6,
+      geese: 50,
+    });
+    assert.deepEqual(
+      awards(g).map((x) => x.title),
+      ['Employee of the Month'],
+    );
+    Object.assign(a, { damage: 48, collisions: 1, steals: 3, airtime: 0.95 });
+    Object.assign(b, { damage: 89, collisions: 2, steals: 3, airtime: 1.2, geese: 1 });
+    const cards = awards(g);
+    assert.deepEqual(
+      cards.map((x) => x.id),
+      [0, 1, 1, 1, 1, 1],
+    );
+    assert.equal(cards[0].value, '$48');
+    assert.ok(cards[2].value.includes('tie'));
+    assert.equal(cards[3].value, '1 goose');
+    assert.equal(cards[5].value, '$89');
+    assert.deepEqual(awards(JSON.parse(JSON.stringify(snapshot(g)))), cards);
+    const solo = newRace(['Solo'], 7);
+    solo.rs[0].steals = solo.rs[1].steals = 1;
+    assert.equal(awards(solo).find((a) => a.title === 'Petty Theft').id, 0);
+  },
+);
 
 check('a honk, a getaway and an immediate mop crash share one tape in the right order', () => {
   const g = newRace(['You'], 160),
@@ -369,7 +373,9 @@ check('a honk, a getaway and an immediate mop crash share one tape in the right 
   while (g.t < 9) {
     const t = g.t;
     advance(g, [
-      (t > 1 && t < 1.72 ? 16 : 0) | (t > 1.61 && t < 2.14 ? 9 : 0) | (t > 5.21 && t < 5.32 ? 64 : 0),
+      (t > 1 && t < 1.72 ? 16 : 0) |
+        (t > 1.61 && t < 2.14 ? 9 : 0) |
+        (t > 5.21 && t < 5.32 ? 64 : 0),
     ]);
     rp.record(
       g,
@@ -395,4 +401,63 @@ check('the only finisher can win a trophy and immediately lose it to HR', () => 
   assert.equal(employee.id, liability.id);
   assert.match(employee.detail, /Only one/);
   assert.match(liability.detail, /trophy back/);
+});
+
+check('each route closes and fits the minimap, including the starting grid', () => {
+  assert.equal(new Set(courses.map((c) => c.id)).size, 3);
+  for (const road of courses) {
+    assert.deepEqual(road.at(-3.25), road.at(L - 3.25));
+    assert.equal(road.obstacles.length, new Set(road.obstacles.map((o) => o.id)).size);
+    for (let i = 0; i < L; i++) {
+      const a = road.at(i);
+      assert.ok(Math.abs(a.k) * edge < 0.8);
+      for (const x of [-edge, edge])
+        assert.ok(road.project(road.at(i, x)).every((v) => v >= 0 && v <= 1));
+    }
+  }
+});
+
+check('blue ice holds lateral speed and drifting recovers steering', () => {
+  const slide = (s, mask) => {
+    const g = newRace(['Test'], 32, 1, 'frost');
+    g.t = 0;
+    Object.assign(g.rs[0], { s, x: 0, v: 25, u: 8 });
+    advance(g, [mask]);
+    return g.rs[0];
+  };
+  const slick = slide(62, KEY.LEFT);
+  assert.equal(slick.ice, true);
+  assert.equal(slide(40, KEY.LEFT).ice, false);
+  assert.ok(slide(62, KEY.LEFT | KEY.DRIFT).u < slick.u);
+});
+
+check('a duck launches a cart into a scoring flip, a timely honk diverts a penguin', () => {
+  const encounter = (id, type, honk) => {
+    const road = course(id),
+      g = newRace(['Trip'], 53, 1, id);
+    const o = road.movers.find((o) => o.type === type);
+    g.t = 1;
+    Object.assign(g.rs[0], { s: o.s - 1.37, x: objX(o, 1 + 1 / 60), v: 27 });
+    advance(g, [honk ? KEY.HONK : 0]);
+    return g;
+  };
+  const launch = encounter('pier', 'duck', false);
+  assert.ok(launch.rs[0].air && launch.rs[0].vy > 10);
+  step(launch, 77, [KEY.DRIFT]);
+  assert.ok(launch.rs[0].style && launch.rs[0].boost);
+  const scare = encounter('frost', 'penguin', true);
+  assert.ok(Object.values(scare.panics).some((e) => e.kind === 'penguin'));
+  assert.equal(scare.rs[0].damage, 0);
+});
+
+check('three concurrent courses finish independently with route-aware snapshots', () => {
+  const games = courses.map((c) => newRace(filed(2), 117, 6, c.id));
+  for (let step = 0; step < 60 * 117 && games.some((g) => !g.end); step++) {
+    for (const game of games) advance(game);
+  }
+  games.forEach((g, i) => {
+    assert.equal(snapshot(g).track, courses[i].id);
+    assert.ok(g.end && g.end < 110 && g.rs[0].done && g.rs[1].done);
+    assert.ok(g.rs.every((r) => Number.isFinite(r.s + r.x + r.v)));
+  });
 });

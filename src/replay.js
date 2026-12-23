@@ -1,3 +1,4 @@
+import { patrols } from './courses.js';
 import { snapshot, clamp } from './race.js';
 const channels = [
   's',
@@ -93,7 +94,7 @@ export class Replay {
             type: 'panic',
             score,
             title: event.label,
-            payoff: e.label === 'MOPPED!' ? 'THE MOP DISAGREES.' : 'MEET THE FORKLIFT.',
+            payoff: patrols[e.kind]?.payoff ?? e.label,
             other: -1,
             by: e.id,
             id: e.id,
@@ -111,11 +112,18 @@ export class Replay {
           score: points,
           other: e.to,
           by: e.id,
-          id: e.to >= 0 && ['pass', 'goose', 'chute', 'bees', 'lock'].includes(e.type) ? e.to : e.id,
+          id:
+            e.to >= 0 && ['pass', 'goose', 'chute', 'bees', 'lock'].includes(e.type) ? e.to : e.id,
         };
       }
     }
     if (!this.best && g.t > 2)
-      this.best = { frames: a.slice(), at: now, title: 'Cleanup on lap three', score: 0, id: ids[0] };
+      this.best = {
+        frames: a.slice(),
+        at: now,
+        title: 'Cleanup on lap three',
+        score: 0,
+        id: ids[0],
+      };
   }
 }

@@ -1,0 +1,261 @@
+/* A race ticket on the poster, with matching controls in the party room. */
+.ticket {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 0.65em;
+  color: #fff;
+  background: linear-gradient(114deg, #132e55 55%, #061a39 55.5%);
+  border: 0.12em solid #91edff;
+  box-shadow:
+    0 0.18em #06142e,
+    0 0 0 0.09em #071632;
+  border-radius: 0.55em;
+  padding: 0.24em 0.65em 0.24em 0.24em;
+}
+.ticket > img {
+  display: block;
+  object-fit: cover;
+  width: 3.84em;
+  height: 2.4em;
+  border-radius: 0.29em;
+}
+.ticket span {
+  flex: 1;
+  min-width: 0;
+}
+.ticket strong,
+.course strong {
+  display: block;
+  font: 1.12em/1.09 Race;
+  text-transform: uppercase;
+}
+.ticket small,
+.course small {
+  display: block;
+  font: 700 0.54em/1.4 UI;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #ffdd53;
+}
+.ticket svg {
+  color: var(--gold);
+  width: 0.68em;
+}
+#tracks {
+  position: absolute;
+  bottom: 5%;
+  right: 3.5%;
+  font-size: 2.33cqw;
+  z-index: 1;
+  transform: rotate(-2.4deg);
+  transition: filter 0.12s;
+}
+#tracks:hover {
+  filter: brightness(1.17);
+}
+.ticket.strip {
+  font-size: 20px;
+  margin: 5px 0 15px;
+  width: 100%;
+  border-width: 2px;
+}
+#panel.choose {
+  width: min(1020px, 96vw);
+  padding: clamp(20px, 3.5vw, 34px);
+  background: linear-gradient(125deg, #15376a, #0b2346 53%, #0c2851);
+}
+.choose h2 {
+  padding-bottom: 0.4em;
+}
+.courses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.5vw, 18px);
+}
+.course {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: #081c3d;
+  color: white;
+  border: 3px solid #41669b;
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: 0 4px #021125;
+  transition:
+    transform 0.14s,
+    border-color 0.14s;
+}
+.course[aria-pressed='true'] {
+  border-color: var(--gold);
+}
+.course .cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-bottom: 4px solid var(--accent);
+}
+.course img {
+  width: 100%;
+  aspect-ratio: 16/9;
+  display: block;
+  object-fit: cover;
+}
+.cover b {
+  position: absolute;
+  bottom: 7%;
+  left: 5%;
+  background: #081635;
+  color: #fff;
+  font: clamp(15px, 1.75vw, 19px) / 1 Race;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 5px 9px;
+  border-radius: 6px;
+  transform: rotate(-4deg);
+}
+.course[aria-pressed='true'] .cover b {
+  background: var(--gold);
+  color: var(--ink);
+}
+.route {
+  width: 21%;
+  position: absolute;
+  top: 7%;
+  right: 4%;
+  padding: 3%;
+  border-radius: 14%;
+  background: #0a1638cf;
+}
+.route svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  fill: none;
+  stroke: white;
+  stroke-width: 8;
+  stroke-linejoin: round;
+}
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: clamp(10px, 1.55vw, 19px);
+  font-size: clamp(19px, 2.53vw, 29px);
+}
+.course small {
+  color: var(--accent);
+  font-size: clamp(10px, 1.1vw, 12px);
+}
+.course strong {
+  font-size: 1em;
+}
+.details > span {
+  color: #d7e7f9;
+  font-size: clamp(13px, 1.35vw, 15px);
+  line-height: 1.38;
+}
+@media (hover: hover) {
+  .course:not(:disabled):hover {
+    transform: translateY(-4px);
+    border-color: var(--accent);
+  }
+  .ticket.strip:not(:disabled):hover {
+    transform: scale(1.012);
+  }
+}
+@media (max-aspect-ratio: 4/3) {
+  #tracks {
+    font-size: clamp(13px, 2.1vh, 25px);
+    right: unset;
+    bottom: unset;
+    top: 43%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-3deg);
+    min-width: 52vw;
+  }
+}
+@media (max-aspect-ratio: 4/5) {
+  #tracks {
+    top: calc(19vh + 34vw);
+    width: 76%;
+    font-size: min(4.9vw, 2.27vh);
+  }
+  #menu {
+    top: calc(26vh + 34vw);
+    gap: 1.35vh;
+  }
+  #menu .action,
+  #menu .action.gold {
+    height: 8.35vh;
+  }
+}
+@media (max-width: 715px) and (min-height: 465px), (max-width: 590px) {
+  #panel.choose {
+    padding: 20px 13px;
+  }
+  .courses {
+    grid-template-columns: 1fr;
+  }
+  .course {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .course .cover {
+    width: 38%;
+    flex: none;
+    border: 0;
+    border-right: 3px solid var(--accent);
+  }
+  .course img {
+    height: 100%;
+    position: absolute;
+    inset: 0;
+  }
+  .course .details {
+    gap: 4px;
+    padding: 10px;
+    font-size: clamp(19px, 4.95vw, 27px);
+  }
+  .details > span {
+    font-size: 13px;
+  }
+  .route {
+    width: 31%;
+    padding: 4%;
+    right: 6%;
+  }
+  .cover b {
+    font-size: 14px;
+  }
+  .ticket.strip {
+    font-size: 17px;
+  }
+}
+@media (max-height: 510px) and (min-width: 591px) {
+  #panel.choose {
+    padding: 15px;
+  }
+  .choose h2 {
+    font-size: 30px;
+  }
+  .course .cover img {
+    height: min(30vh, 17vw);
+  }
+  .course .details {
+    padding: 8px 11px;
+    gap: 3px;
+  }
+  .details > span {
+    font-size: 12px;
+  }
+  .choose .close {
+    top: 10px;
+  }
+}
+
+.course:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}

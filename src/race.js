@@ -1,59 +1,12 @@
 // Track coordinates: s is distance round the aisle, x is right of its center.
-import { CatmullRomCurve3, Vector3 } from 'three';
-export const L = 648,
-  END = L * 3,
+import { course, L, patrols } from './courses.js';
+export { L };
+export const { at, signs, obstacles } = course();
+export const gates = obstacles.filter((o) => o.type === 'gift' && o.x === -6).map((o) => o.s);
+export const END = L * 3,
   edge = 8,
   dt = 1 / 60;
 const { sin, cos, PI, abs, min, max, sign, exp, floor } = Math;
-const curve = new CatmullRomCurve3(
-  [
-    [0, 0, 0],
-    [0, 0, -48],
-    [20, 1, -83],
-    [75, 2, -89],
-    [115, 3, -116],
-    [157, 3, -111],
-    [176, 1, -83],
-    [166, 0, -54],
-    [112, 0, -34],
-    [101, 0, 0],
-    [136, 0, 45],
-    [125, 1, 79],
-    [89, 4, 81],
-    [46, 2, 57],
-    [9, 0, 43],
-  ].map((p) => new Vector3(...p)),
-  true,
-);
-curve.arcLengthDivisions = 1600;
-const scale = L / curve.getLength();
-const path = Array.from({ length: L + 1 }, (_, i) => {
-  let p = curve.getPointAt(i / L).multiplyScalar(scale),
-    d = curve.getTangentAt(i / L);
-  return { x: p.x, y: p.y, z: p.z, u: -d.z, v: d.x, dy: d.y };
-});
-for (let i = 0; i <= L; i++) {
-  const a = path[(i + L - 2) % L],
-    b = path[(i + 2) % L];
-  path[i].k = (b.v * a.u - a.v * b.u) * 0.25;
-}
-export function at(s, x = 0, h = 0) {
-  s = ((s % L) + L) % L;
-  const j = floor(s),
-    f = s - j,
-    a = path[j],
-    b = path[j + 1],
-    u = a.u + (b.u - a.u) * f,
-    v = a.v + (b.v - a.v) * f;
-  return {
-    x: a.x + (b.x - a.x) * f + u * x,
-    y: a.y + (b.y - a.y) * f + h,
-    z: a.z + (b.z - a.z) * f + v * x,
-    yaw: -Math.atan2(v, u),
-    dy: a.dy + (b.dy - a.dy) * f,
-    k: a.k + (b.k - a.k) * f,
-  };
-}
 export const mod = (s) => ((s % L) + L) % L,
   diff = (s) => mod(s + L / 2) - L / 2,
   clamp = (x, l, h) => max(l, min(x, h));
@@ -91,74 +44,10 @@ export const botNames = [
   'Mittens',
   'Forklift Phil',
 ];
-export const signs = [
-  [0, 'CHECKOUT', 0],
-  [84, 'PRODUCE', 1],
-  [165, 'BAKERY', 2],
-  [248, 'FROZEN FOODS', 3],
-  [324, 'BULK DEALS', 4],
-  [405, 'PET SUPPLIES', 5],
-  [490, 'DAIRY', 3],
-  [569, 'LAST CHANCE', 2],
-];
-export const gates = [26, 112, 204, 287, 369, 456, 543, 616];
-export const obstacles = [];
-function add(s, x, type, r) {
-  obstacles.push({ s, x, type, r, id: obstacles.length });
-}
-gates.forEach((s) => [-6, -2, 2, 6].forEach((x) => add(s, x, 'gift', 1.57)));
-for (let [s, x] of [
-  [57, 3.5],
-  [139, -3.8],
-  [234, 4],
-  [307, -1],
-  [394, 4.8],
-  [505, -3],
-  [589, 3.2],
-])
-  add(s, x, 'ramp', 2.08);
-for (let [s, x] of [
-  [45, -3],
-  [92, 6],
-  [172, -2],
-  [255, -5],
-  [346, 4],
-  [425, -4.5],
-  [475, 5.9],
-  [536, 3],
-  [605, -5],
-])
-  add(s, x, 'zip', 1.88);
-for (let [s, x] of [
-  [52, -6],
-  [69, -1],
-  [100, 3],
-  [128, -0.1],
-  [151, 5],
-  [188, -5],
-  [221, -3],
-  [279, 5.3],
-  [310, 5],
-  [340, -4],
-  [359, 1],
-  [414, -4],
-  [447, 4],
-  [487, -5.5],
-  [515, 3],
-  [564, -2],
-  [603, 0.4],
-  [633, 6],
-])
-  add(s, x, 'stack', 1.64);
-for (let s of [80, 183, 266, 378, 552]) add(s, 0, 'cleaner', 1.56);
-for (let s of [158, 330, 480, 624]) add(s, 0, 'lift', 2);
 export const panicTime = 1.15;
 function patrol(o, t) {
-  return o.type === 'cleaner'
-    ? sin(t * 1.49 + o.s) * 6.8
-    : o.type === 'lift'
-      ? sin(t * 0.87 + o.s) * 8.2
-      : o.x;
+  const motion = patrols[o.type];
+  return motion ? sin(t * motion.rate + o.s) * motion.width : o.x;
 }
 // The authoritative event carries the starting point and escape direction.
 // Both a replay sample and a late network snapshot can reconstruct the same hop.
@@ -176,7 +65,7 @@ const damp = (a, b, d) => a + (b - a) * (1 - exp(-dt * d));
 export function rng(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
-export function newRace(names = ['You'], seed = 31415, n = max(6, names.length)) {
+export function newRace(names = ['You'], seed = 31415, n = max(6, names.length), track = 'market') {
   const rnd = rng(seed),
     rs = [];
   for (let id = 0; id < n; id++) {
@@ -256,6 +145,7 @@ export function newRace(names = ['You'], seed = 31415, n = max(6, names.length))
   }
   return {
     rs,
+    track: course(track).id,
     t: -3.18,
     seed,
     rand: rnd,
@@ -415,7 +305,16 @@ function snatch(g, r) {
   b.clouts++;
   r.u -= way * 3.2;
   r.boost = max(0.52, r.boost);
-  send(g, 'grab', r, had ? 'YOINK! ' + items[r.item].toUpperCase() : 'CLEANUP!', 10, b.id, b.x, b.s);
+  send(
+    g,
+    'grab',
+    r,
+    had ? 'YOINK! ' + items[r.item].toUpperCase() : 'CLEANUP!',
+    10,
+    b.id,
+    b.x,
+    b.s,
+  );
 }
 export const KEY = { LEFT: 1, RIGHT: 2, BRAKE: 4, DRIFT: 8, GRAB: 16, ITEM: 32, HONK: 64 };
 function botInput(g, r) {
@@ -423,8 +322,8 @@ function botInput(g, r) {
     b = near(g, r);
   if (g.t > r.nextAim) {
     r.nextAim = g.t + 0.42 + g.rand() * 0.74;
-    let o = obstacles
-      .filter(
+    let o = course(g.track)
+      .obstacles.filter(
         (o) =>
           !g.broken[o.id] &&
           mod(o.s - r.s) < 32 &&
@@ -447,7 +346,7 @@ function botInput(g, r) {
   if (g.t > 1.18 && b && r.grabCD <= 0 && g.rand() < (b.bot ? 0.022 : 0.011)) mask |= 16;
   if (g.t > 1.7 && r.item !== -1 && g.rand() < 0.0048) mask |= 32;
   if ((r.bird && g.rand() < 0.006) || g.rand() < 0.00026) mask |= 64;
-  if (abs(at(r.s + 3).k) > 0.018 && r.bias > 0.33 && abs(dx) > 0.25) mask |= 8;
+  if (abs(course(g.track).at(r.s + 3).k) > 0.018 && r.bias > 0.33 && abs(dx) > 0.25) mask |= 8;
   return mask;
 }
 const timers = [
@@ -488,8 +387,9 @@ function scatter(g, r, o, gap, speed) {
   r.warn = 0;
   r.dodges++;
   r.boost = max(0.84, r.boost);
-  const label = o.type === 'lift' ? 'FORKLIFT FRIGHT!' : 'MOP IN RETREAT!';
+  const label = patrols[o.type].panic;
   const e = send(g, 'panic', r, label, 10, -1, x, o.s);
+  e.kind = o.type;
   e.o = o.id;
   e.dir = dir;
   g.panics[o.id] = e;
@@ -544,7 +444,8 @@ function drive(g, r, input, leader) {
   }
   let press = input & ~r.last;
   r.last = input;
-  let f = at(r.s),
+  const road = course(g.track);
+  let f = road.at(r.s),
     turn = (input & 2 ? 1 : 0) - (input & 1 ? 1 : 0),
     drift = !!(input & 8);
   if (press & 64 && r.honk <= 0) {
@@ -632,11 +533,16 @@ function drive(g, r, input, leader) {
     (r.bees ? sin(g.t * 9) * 3.9 : 0) +
     (r.bird ? sin(g.t * 6) * 4.8 : 0) +
     (r.wrong ? sin(g.t * 9.3) * 4.3 : 0);
+  // Frost lanes keep lateral momentum. Holding a drift cuts into the ice.
+  const here = mod(r.s);
+  const ice = !r.air && road.ice?.some(([start, end]) => here >= start && here < end);
+  if (ice && !r.ice) send(g, 'ice', r, 'ICE! DRIFT TO GRIP', 2);
+  if (road.ice) r.ice = !!ice;
   let targetV =
     turn * (r.air ? 8.3 : r.drift ? 11.82 : 11) +
     jitter -
-    clamp(f.k * r.v * r.v * (r.drift ? 0.071 : 0.139), -5.2, 5.2);
-  r.u = damp(r.u, targetV, r.air ? 3.8 : r.drift ? 5.7 : r.impact ? 2.26 : 8.1);
+    clamp(f.k * r.v * r.v * (r.drift ? 0.071 : ice ? 0.22 : 0.139), -5.2, 5.2);
+  r.u = damp(r.u, targetV, r.air ? 3.8 : r.drift ? 5.7 : r.impact ? 2.26 : ice ? 1.48 : 8.1);
   r.bank = damp(r.bank, clamp(r.u / 12 + f.k * 10, -1, 1), 7);
   r.x += dt * r.u;
   if (abs(r.x) > edge) {
@@ -648,7 +554,7 @@ function drive(g, r, input, leader) {
       r.wall = 0.67;
       r.impact = 0.23;
       r.damage += 17;
-      send(g, 'wall', r, 'SHELF LIFE!', 3);
+      send(g, 'wall', r, road.wall, 3);
     }
     r.u = -w * max(3, abs(r.u) * 0.66);
   }
@@ -656,13 +562,18 @@ function drive(g, r, input, leader) {
   r.s += travel;
   fly(g, r);
   if (!r.air && r.y < 0.65)
-    for (let o of obstacles) {
+    for (let o of road.obstacles) {
       const gap = diff(o.s - r.s);
-      if (o.type === 'cleaner' || o.type === 'lift') {
+      if (patrols[o.type]) {
         if (g.panics[o.id] || scatter(g, r, o, gap, travel / dt)) continue;
       }
       const x = objX(o, g.t);
-      if (g.broken[o.id] || abs(r.x - x) > o.r || gap < -0.42 || gap > (o.type === 'ramp' ? 0.45 : 1.13))
+      if (
+        g.broken[o.id] ||
+        abs(r.x - x) > o.r ||
+        gap < -0.42 ||
+        gap > (o.type === 'ramp' ? 0.45 : 1.13)
+      )
         continue;
       if (o.type === 'gift' && !r.giftCD && r.item < 0) {
         r.item = floor(g.rand() * 8);
@@ -686,12 +597,26 @@ function drive(g, r, input, leader) {
         jolt(r);
         if (r.v > 20) r.spill = 0;
         if (!r.boost) r.v *= 0.815;
-        send(g, 'smash', r, 'PRICE DROP!', 8, -1, o.x, o.s);
-      } else if ((o.type === 'cleaner' || o.type === 'lift') && !r.inv) {
-        r.damage += o.type === 'lift' ? 220 : 89;
+        send(g, 'smash', r, road.smash, 8, -1, o.x, o.s);
+      } else if (patrols[o.type] && !r.inv) {
         const d = sign(r.x - x) || 1;
-        smack(r, 0.569, 14 * d, d);
-        send(g, 'wham', r, o.type === 'lift' ? 'FORKLIFT CERTIFIED' : 'MOPPED!', 9, -1, x, o.s);
+        if (o.type === 'duck') {
+          // The squeaky toy is a trampoline. Leave enough time to chain a flip.
+          r.air = 1;
+          r.inv = 0.45;
+          r.vy = 11.45;
+          r.y = 0.27;
+          r.u = d * 5.5;
+          r.boost = max(0.42, r.boost);
+          r.damage += 53;
+          jolt(r);
+        } else {
+          r.damage += o.type === 'lift' ? 220 : 89;
+          smack(r, o.type === 'penguin' ? 0.72 : 0.569, 14 * d, d);
+        }
+        const hit = send(g, 'wham', r, patrols[o.type].hit, 9, -1, x, o.s);
+        hit.kind = o.type;
+        hit.o = o.id;
       }
     }
   if (r.s >= END) {
@@ -699,7 +624,8 @@ function drive(g, r, input, leader) {
     g.finish.push(r.id);
     r.place = g.finish.length;
     send(g, 'finish', r, 'CHECKED OUT!', 6);
-  } else if (lap >= 0 && floor(r.s / L) > lap) send(g, 'lap', r, lap === 0 ? 'LAP 2' : 'FINAL LAP!', 4);
+  } else if (lap >= 0 && floor(r.s / L) > lap)
+    send(g, 'lap', r, lap === 0 ? 'LAP 2' : 'FINAL LAP!', 4);
 }
 export function advance(g, masks = []) {
   if (g.end) return;
@@ -769,7 +695,9 @@ export function advance(g, masks = []) {
   let humans = g.rs.filter((r) => !r.bot);
   if (
     g.finish.length === g.rs.length ||
-    (humans.length && humans.every((r) => r.done) && g.t - max(...humans.map((r) => r.done)) > 1.18) ||
+    (humans.length &&
+      humans.every((r) => r.done) &&
+      g.t - max(...humans.map((r) => r.done)) > 1.18) ||
     g.t > 170 ||
     (g.finish.length && g.t - g.rs[g.finish[0]].done > 30)
   )
@@ -777,6 +705,7 @@ export function advance(g, masks = []) {
 }
 export function snapshot(g, from = 0) {
   return {
+    track: g.track,
     t: g.t,
     rs: g.rs.map((r) => ({ ...r })),
     events: g.events.filter((e) => e.n > from),

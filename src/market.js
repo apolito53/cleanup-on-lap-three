@@ -18,7 +18,9 @@ import {
   cos,
   sin,
 } from './cast.js';
-import { at, signs, L, rng, mod, diff, obstacles, objX } from './race.js';
+import { rng, diff, objX } from './race.js';
+import { patrols } from './courses.js';
+import { outdoors, mascot, display } from './outdoors.js';
 const rand = rng(53),
   pick = (a) => a[Math.floor(rand() * a.length)];
 const hot = ['#ff5820', '#30c077', '#ff982a', '#00a7d5', '#d83845', '#905ed5'];
@@ -56,7 +58,7 @@ function title(c, txt, x, y, size, max, fill = '#fff', stroke = '#17223d', line 
   c.fillText(txt, x, y, max);
   c.restore();
 }
-export function put(g, s, x = 0, h = 0, dir = 0) {
+function place(at, g, s, x = 0, h = 0, dir = 0) {
   let p = at(s, x, h);
   g.position.set(p.x, p.y, p.z);
   g.rotation.set(p.dy, p.yaw + dir, 0, 'YXZ');
@@ -137,7 +139,11 @@ function shelf(c, w, h, t) {
       x = 0;
     for (let i = 0; i < 9; i++) {
       let color =
-          t === 3 ? pick(['#43beff', '#f2f6fb', '#0098bc', '#4ebedf']) : i % 5 ? pick(packs) : hot[t],
+          t === 3
+            ? pick(['#43beff', '#f2f6fb', '#0098bc', '#4ebedf'])
+            : i % 5
+              ? pick(packs)
+              : hot[t],
         accent = pick(['#fff8ca', '#fbfcff', '#ffee9d']),
         mode = Math.floor(rand() * 4);
       let n = 2 + Math.floor(rand() * 3),
@@ -195,7 +201,7 @@ function shelf(c, w, h, t) {
   shade.addColorStop(1, '#051538bb');
   rect(c, shade, 0, h - 115, w, 115);
 }
-function strip(g, start, length, steps, fn, material, repeat = 1) {
+function ribbon(at, g, start, length, steps, fn, material, repeat = 1) {
   let p = [],
     uv = [],
     idx = [];
@@ -243,40 +249,20 @@ function sticker(t, col) {
     rect(c, '#fffdce', 48, 42, w - 96, 6);
   });
 }
-function floorLabel(g, s, x, w, l, mt, h = 0.03, rise = 0) {
+function floorLabel(strip, g, s, x, w, l, mt, h = 0.03, rise = 0) {
   return strip(g, s - l, l, 6, (j, t) => [x + (j - 0.5) * w, h + rise * t], mt);
 }
-export function market(scn) {
+export function market(scn, road) {
+  const { at, obstacles, signs } = road;
+  const put = place.bind(null, at),
+    strip = ribbon.bind(null, at);
+  const outside = road.id !== 'market';
+  let ambient;
+
   const base = group(scn),
     pieces = [],
     arches = [],
     props = [];
-  let tx = paint(1536, 1024, tiles);
-  let floor = new T.MeshPhongMaterial({
-    map: tx,
-    side: T.DoubleSide,
-    color: 0xc9d1d9,
-    specular: 0x718b9b,
-    shininess: 22,
-  });
-  let topmat = board(
-    paint(1024, 512, (c, w, h) => {
-      rect(c, '#70aec9', 0, 0, w, h);
-      for (let i = 0; i < 10; i++) {
-        rect(c, i < 3 || i > 6 ? '#86b1c7' : '#b1e8f8', i * 102, 0, 99, h);
-        rect(c, '#a9d0db', i * 102, 0, 5, h);
-      }
-      rect(c, '#d4f6ff', 368, 0, 288, h);
-      rect(c, '#b4dcea', 507, 0, 10, h);
-      rect(c, '#41799e', 0, 0, w, 9);
-    }),
-  );
-  const shelves = hot.map((_, j) => {
-    let mt = paint(2048, 1410, (...p) => shelf(...p, j));
-    mt.center.set(0.5, 0.5);
-    mt.rotation = Math.PI / 2;
-    return board(mt);
-  });
   const curb = board(
     paint(64, 128, (c, w, h) => {
       rect(c, '#fcf9f1', 0, 0, w, h);
@@ -321,8 +307,7 @@ export function market(scn) {
     }),
   );
   const share = board(paint(1024, 128, (c, w, h) => checker(c, 0, 0, 16, 2, 64)));
-  floorLabel(base, 0.87, 0, 17.6, 1.91, share);
-  const ads = ['2 for 1', 'FRESH!', 'HOT!', 'ICE ICE', '99¢', 'WOOF!', 'MOO!', 'OOPS!'];
+  floorLabel(strip, base, 0.87, 0, 17.6, 1.91, share);
   const chev = paint(256, 180, (c, w, h) => {
     rect(c, '#162545', 0, 0, w, h);
     for (let x of [0, 80, 160]) {
@@ -337,46 +322,7 @@ export function market(scn) {
       c.fill();
     }
   });
-  // Shopfront chunks follow the track so even the inside hairpins stay flush.
-  for (let i = 0; i < 36; i++) {
-    let s = i * 18,
-      g = group(base),
-      steelwork = group(g),
-      idx = signs.findLastIndex(([k]) => k <= s + 8),
-      col = signs[idx][2];
-    pieces.push({ g, s: s + 9 });
-    strip(g, s, 18, 15, (j) => [j ? 9.7 : -9.7, 0], floor, 1.5);
-    strip(g, s, 18, 10, (j) => [j ? 12 : -12, 10.2], topmat, 2);
-    for (let k of [-1, 1]) {
-      const shelfGeo = strip(g, s, 18, 12, (j) => [k * 9.126, j ? 9.96 : 0.21], shelves[col], 1);
-      // Unroll the side of the aisle once along each shelf.
-      let uv = shelfGeo.geometry.attributes.uv;
-      for (let j = 0; j < uv.count; j++) uv.setXY(j, j % 2, 1 - Math.floor(j / 2) / 12);
-      strip(g, s, 18, 12, (j) => [8.69 * k, 0.46 * j], curb, 6);
-      strip(g, s, 18, 12, (j) => [(8.69 + 0.51 * j) * k, 0.46], curb, 6);
-      for (let v of [0, 9]) {
-        const b = put(group(steelwork), s + v, k * 8.99);
-        box(b, 0x2b6081, 0, 5, 0, 0.32, 10, 0.26);
-        box(b, 0xffb112, -k * 0.033, 1.014, 0, 0.35, 1.24, 0.31);
-      }
-      if (i % 2 === 0) {
-        let b = put(group(g), s + 5, k * 7.05, 6.58);
-        placard(b, sticker(ads[idx], col), 0, 0, 0, 3.15, 2.1, -k * 0.42);
-        let m = put(group(steelwork), s + 5, k * 7.05, 7.53);
-        box(m, 0x3a5574, 0, 1.22, 0, 0.061, 2.57, 0.061);
-      }
-    }
-    for (let v of [0, 6, 12]) {
-      let b = put(group(steelwork), s + v);
-      box(b, 0x2e6383, 0, 9.94, 0, 19.3, 0.27, 0.19);
-      for (let k of [-1, 1]) {
-        bar(b, 0x45809d, [k * 8.9, 7.43, 0], [k * 6.25, 9.99, 0], 0.092);
-        let lamp = put(group(steelwork), s + v + 2.8, k * 4.25, 9.19);
-        box(lamp, 0x6999a8, 0, 0, 0, 0.88, 0.2, 4.79);
-        box(lamp, 0xffffff, 0, -0.113, 0, 0.811, 0.14, 4.6);
-        for (let z of [-1.8, 1.8]) box(lamp, ink, 0, 0.45, z, 0.037, 0.81, 0.037);
-      }
-    }
+  function turnSigns(g, s) {
     const k = at(s + 9).k;
     if (Math.abs(k) > 0.017) {
       for (let v of [4, 10, 16]) {
@@ -388,23 +334,118 @@ export function market(scn) {
         }
       }
     }
-    bake(steelwork, false);
+  }
+  if (outside) {
+    ambient = outdoors({ base, road, pieces, paint, board, put, strip, turnSigns });
+  } else {
+    let tx = paint(1536, 1024, tiles);
+    let floor = new T.MeshPhongMaterial({
+      map: tx,
+      side: T.DoubleSide,
+      color: 0xc9d1d9,
+      specular: 0x718b9b,
+      shininess: 22,
+    });
+    let topmat = board(
+      paint(1024, 512, (c, w, h) => {
+        rect(c, '#70aec9', 0, 0, w, h);
+        for (let i = 0; i < 10; i++) {
+          rect(c, i < 3 || i > 6 ? '#86b1c7' : '#b1e8f8', i * 102, 0, 99, h);
+          rect(c, '#a9d0db', i * 102, 0, 5, h);
+        }
+        rect(c, '#d4f6ff', 368, 0, 288, h);
+        rect(c, '#b4dcea', 507, 0, 10, h);
+        rect(c, '#41799e', 0, 0, w, 9);
+      }),
+    );
+    const shelves = hot.map((_, j) => {
+      let mt = paint(2048, 1410, (...p) => shelf(...p, j));
+      mt.center.set(0.5, 0.5);
+      mt.rotation = Math.PI / 2;
+      return board(mt);
+    });
+    const ads = ['2 for 1', 'FRESH!', 'HOT!', 'ICE ICE', '99¢', 'WOOF!', 'MOO!', 'OOPS!'];
+    // Shopfront chunks follow the track so even the inside hairpins stay flush.
+    for (let i = 0; i < 36; i++) {
+      let s = i * 18,
+        g = group(base),
+        steelwork = group(g),
+        idx = signs.findLastIndex(([k]) => k <= s + 8),
+        col = signs[idx][2];
+      pieces.push({ g, s: s + 9 });
+      strip(g, s, 18, 15, (j) => [j ? 9.7 : -9.7, 0], floor, 1.5);
+      strip(g, s, 18, 10, (j) => [j ? 12 : -12, 10.2], topmat, 2);
+      for (let k of [-1, 1]) {
+        const shelfGeo = strip(g, s, 18, 12, (j) => [k * 9.126, j ? 9.96 : 0.21], shelves[col], 1);
+        // Unroll the side of the aisle once along each shelf.
+        let uv = shelfGeo.geometry.attributes.uv;
+        for (let j = 0; j < uv.count; j++) uv.setXY(j, j % 2, 1 - Math.floor(j / 2) / 12);
+        strip(g, s, 18, 12, (j) => [8.69 * k, 0.46 * j], curb, 6);
+        strip(g, s, 18, 12, (j) => [(8.69 + 0.51 * j) * k, 0.46], curb, 6);
+        for (let v of [0, 9]) {
+          const b = put(group(steelwork), s + v, k * 8.99);
+          box(b, 0x2b6081, 0, 5, 0, 0.32, 10, 0.26);
+          box(b, 0xffb112, -k * 0.033, 1.014, 0, 0.35, 1.24, 0.31);
+        }
+        if (i % 2 === 0) {
+          let b = put(group(g), s + 5, k * 7.05, 6.58);
+          placard(b, sticker(ads[idx], col), 0, 0, 0, 3.15, 2.1, -k * 0.42);
+          let m = put(group(steelwork), s + 5, k * 7.05, 7.53);
+          box(m, 0x3a5574, 0, 1.22, 0, 0.061, 2.57, 0.061);
+        }
+      }
+      for (let v of [0, 6, 12]) {
+        let b = put(group(steelwork), s + v);
+        box(b, 0x2e6383, 0, 9.94, 0, 19.3, 0.27, 0.19);
+        for (let k of [-1, 1]) {
+          bar(b, 0x45809d, [k * 8.9, 7.43, 0], [k * 6.25, 9.99, 0], 0.092);
+          let lamp = put(group(steelwork), s + v + 2.8, k * 4.25, 9.19);
+          box(lamp, 0x6999a8, 0, 0, 0, 0.88, 0.2, 4.79);
+          box(lamp, 0xffffff, 0, -0.113, 0, 0.811, 0.14, 4.6);
+          for (let z of [-1.8, 1.8]) box(lamp, ink, 0, 0.45, z, 0.037, 0.81, 0.037);
+        }
+      }
+      turnSigns(g, s);
+      bake(steelwork, false);
+    }
   }
   for (let [i, [s, name, col]] of signs.entries()) {
     let z = put(group(base), s),
       steelwork = group(z),
       w = i ? 12.95 : 16.9;
     arches.push({ s, g: z });
-    for (let k of [-1, 1]) {
-      box(steelwork, ink, k * 5.1, 8.15, 0, 0.115, 3.69, 0.098);
-      if (!i) {
-        box(steelwork, 0xfe511b, k * 8.31, 3.1, 0, 0.49, 6.2, 0.68);
-        box(steelwork, ink, k * 8.31, 3.1, 0.34, 0.19, 6.2, 0.03);
+    if (!outside)
+      for (let k of [-1, 1]) {
+        box(steelwork, ink, k * 5.1, 8.15, 0, 0.115, 3.69, 0.098);
+        if (!i) {
+          box(steelwork, 0xfe511b, k * 8.31, 3.1, 0, 0.49, 6.2, 0.68);
+          box(steelwork, ink, k * 8.31, 3.1, 0.34, 0.19, 6.2, 0.03);
+        }
       }
+    const height = outside ? 8.35 : 6.59;
+    if (outside) {
+      for (const k of [-1, 1]) {
+        box(steelwork, ink, k * 8.94, 4.06, 0, 0.34, 8.7, 0.35);
+        box(
+          steelwork,
+          road.id === 'frost' ? 0x17dcff : 0xff5353,
+          k * 8.94,
+          4.16,
+          0.14,
+          0.19,
+          8.35,
+          0.17,
+        );
+        bar(steelwork, ink, [k * 8.94, 5.9, 0], [k * 6.3, 8.35, 0], 0.12);
+        bead(steelwork, 0xffe256, k * 8.94, 8.76, 0, 0.4);
+      }
+      box(steelwork, ink, 0, height, 0, 18, 0.22, 0.24);
+      for (let k = -7; k <= 7; k++)
+        bead(steelwork, k % 2 ? 0xffff95 : 0xff8654, (k * w) / 15, height + 1.16, 0, 0.115);
     }
-    box(steelwork, 0x192341, 0, 6.59, 0, w, 2.29, 0.261);
+    box(steelwork, 0x192341, 0, height, 0, w, 2.29, 0.261);
     bake(steelwork, false);
-    placard(z, archTexture(name, col), 0, 6.59, 0.143, w, 2.29);
+    placard(z, archTexture(name, col), 0, height, 0.143, w, 2.29);
   }
   const gift = paint(192, 192, (c, w, h) => {
     rect(c, '#fff29d', 0, 0, w, h);
@@ -435,9 +476,12 @@ export function market(scn) {
   });
   const alarmMat = new T.SpriteMaterial({ map: alarmMap, transparent: true, depthWrite: false });
   const templates = {};
-  for (let kind of ['gift', 'stack', 'cleaner', 'lift']) {
+  for (let kind of new Set(obstacles.map((o) => o.type))) {
+    if (kind === 'zip' || kind === 'ramp') continue;
     let g = group();
-    if (kind === 'stack') {
+    if (outside && kind === 'stack') display(g, road.id);
+    else if (outside && kind !== 'gift') mascot(g, kind);
+    else if (kind === 'stack') {
       box(g, 0xe1a973, 0, 0.159, 0, 2.4, 0.3, 1.28);
       box(g, 0xffdb42, 0, 0.27, 0, 2.46, 0.156, 1.37);
       for (let j = 0; j < 4; j++)
@@ -500,6 +544,7 @@ export function market(scn) {
     if (o.type === 'zip' || o.type === 'ramp') {
       let jump = o.type === 'ramp';
       floorLabel(
+        strip,
         base,
         o.s,
         o.x,
@@ -519,7 +564,7 @@ export function market(scn) {
     base.add(g);
     put(g, o.s, o.x);
     let alarm;
-    if (o.type === 'lift' || o.type === 'cleaner') {
+    if (patrols[o.type]) {
       alarm = new T.Sprite(alarmMat);
       alarm.visible = false;
       base.add(alarm);
@@ -529,7 +574,10 @@ export function market(scn) {
   return {
     props,
     arches,
-    update(q, views, replay = false) {
+    put,
+    road,
+    update(q, views, replay = false, events = []) {
+      ambient?.(q);
       for (let p of pieces)
         p.g.visible = views.some((r) => Math.abs(diff(p.s - r.s - (replay ? -24 : 25))) < 79);
       for (let { o, g, alarm } of props) {
@@ -538,12 +586,13 @@ export function market(scn) {
         if (!g.visible) continue;
         if (o.type === 'gift')
           put(g, o.s, o.x, 1.17 + 0.156 * sin(q.t * 4.2 + o.id), q.t * 1.78 + o.id * 0.186);
-        if (o.type === 'cleaner' || o.type === 'lift') {
+        if (patrols[o.type]) {
           const hit = q.panics?.[o.id],
             lift = o.type === 'lift';
           const t = hit ? q.t - hit.t : 2;
           const x = objX(o, q.t, hit);
-          const reverse = lift && cos(q.t * 0.87 + o.s) < 0;
+          const dir = cos(q.t * patrols[o.type].rate + o.s);
+          const reverse = lift && dir < 0;
           // Pop to the side, hit the floor on one wheel, then settle.
           const arc = (start, length) => {
             const u = clamp((t - start) / length, 0, 1);
@@ -553,6 +602,21 @@ export function market(scn) {
             bounce = arc(0.335, 0.186);
           const y = (lift ? 1.48 : 2.07) * jump + 0.28 * bounce;
           put(g, o.s, x, y, reverse ? PI : 0);
+          if (o.type === 'penguin') {
+            g.rotation.y += dir * 1.04;
+            g.rotation.z += 0.14 * sin(q.t * 8 + o.s);
+            g.position.y += 0.08 + 0.1 * Math.abs(sin(q.t * 6 + o.s));
+          } else if (o.type === 'crab') {
+            g.position.y += 0.16 * Math.abs(sin(q.t * 10 + o.s));
+            g.rotation.z += 0.12 * sin(q.t * 10 + o.s);
+          } else if (o.type === 'duck') {
+            g.rotation.y += dir * 0.86;
+            g.rotation.z += 0.11 * sin(q.t * 4 + o.s);
+            const popped = events.some(
+              (e) => e.o === o.id && e.type === 'wham' && q.t >= e.t && q.t - e.t < 0.26,
+            );
+            g.scale.y = popped ? 0.68 : 1 + 0.04 * sin(q.t * 7 + o.s);
+          }
           if (t >= 0 && t < 0.79) {
             g.rotation.z = hit.dir * (reverse ? -1 : 1) * (0.53 * jump - 0.27 * bounce);
             g.rotation.y +=
@@ -560,7 +624,7 @@ export function market(scn) {
               (lift ? 0.42 * jump - 0.2 * bounce : PI * 2 * (1 - (1 - clamp(t / 0.48, 0, 1)) ** 2));
             const size = 1.87 * clamp((0.72 - t) * 6, 0, 1) * (0.75 + 0.4 * arc(0, 0.21));
             alarm.visible = size > 0.01;
-            const p = at(o.s, x, y + (lift ? 4.44 : 2.34));
+            const p = at(o.s, x, y + (lift ? 4.44 : o.type === 'duck' ? 3.95 : 2.64));
             alarm.position.set(p.x, p.y, p.z);
             alarm.scale.setScalar(size);
           }

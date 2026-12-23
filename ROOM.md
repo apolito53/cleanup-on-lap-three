@@ -15,6 +15,8 @@ For a temporary link that works over the internet, see the `--friends` instructi
 
 The address belongs to the server computer. The code picks one race on that server. A friend who opens a downloaded HTML file or uses `localhost` on their own phone will miss your room.
 
+The host can use **Change track** in the lobby. After the finish, open **Room** to change the track before the next start. Everyone keeps the same invite. If a friend still has the old one-track game open, have them refresh and rejoin before switching.
+
 ## Share the chaos
 
 The host simulates everyone together at 60 ticks per second and sends 20 snapshots per second. At the finish, everyone gets the same security-camera highlight. The room creator can replay it for the group. Friends joining between races can play the next race.
