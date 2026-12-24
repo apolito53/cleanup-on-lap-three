@@ -68,7 +68,7 @@ The cart accelerates automatically and follows the course. Steer for the inside 
 | Honk | W | I or up arrow | Y |
 | Pause local race | Escape | Escape | Start |
 
-Touch buttons appear for a single player on a touchscreen. The pause menu includes a lighter graphics setting. A room race keeps running while its menu is open.
+Touch buttons appear for a single player on a touchscreen. Slide your thumb between the arrows to change direction. Lift it or slide off both arrows to stop steering. You can hold Drift with your other thumb throughout the turn. The pause menu includes a lighter graphics setting. A room race keeps running while its menu is open.
 
 Hold drift through a turn and release to boost. Drift off a ramp for a flip. Follow another cart closely to gain speed. When the yellow grab prompt appears, reach across and steal their item. They get your old one. You can hold grab to try again as carts come into reach.
 
@@ -92,6 +92,8 @@ node server-test.mjs
 node friends-test.mjs
 node hosted-test.mjs
 ```
+
+After building, run `node mobile-test.mjs` with Playwright and Chromium to check touch steering. The test compares the highlighted buttons on an emulated phone with the inputs received by a second racer in a local room.
 
 ### Vercel
 
