@@ -1,6 +1,6 @@
 import { courses, course } from './courses.js';
 import { recordType, recorder } from './save.js';
-import { newRace, advance, rank, items, details, dt, clamp } from './race.js';
+import { newRace, advance, rank, items, details, dt, clamp, KEY } from './race.js';
 import { Stage } from './stage.js';
 import { Showroom } from './pets/showroom.js';
 import { pets, localSeed } from './rivals.js';
@@ -67,17 +67,19 @@ const mapping2 = {
 };
 const keys = new Set(),
   fingers = new Map(),
+  touchButtons = $('touch').querySelectorAll('[data-k]'),
+  steering = KEY.LEFT | KEY.RIGHT,
   pulses = [0, 0],
   pads = [false, false],
   lastPad = [0, 0];
 let sent = -1,
+  touchMask = 0,
   gamepadPaused = false;
 function resetInput() {
   voice.setTalking(false);
   keys.clear();
-  fingers.clear();
   pulses.fill(0);
-  document.querySelectorAll('[data-k]').forEach((b) => b.classList.remove('held'));
+  clearFingers();
   sendMask(0);
 }
 function activated() {
@@ -749,16 +751,15 @@ function keyMap(code, i) {
   return i ? mapping2[code] : mapping1[code] || (ids.length === 1 ? mapping2[code] : 0);
 }
 function masks() {
-  let a = [0, 0];
+  let a = [touchMask, 0];
   for (let code of keys) {
     a[0] |= keyMap(code, 0);
     a[1] |= keyMap(code, 1);
   }
-  for (let v of fingers.values()) a[0] |= v;
   return a;
 }
 function readInputs() {
-  if (!$('scrim').hidden) return [0, 0];
+  if (document.hidden || !$('scrim').hidden) return [0, 0];
   let a = masks(),
     controllers = [];
   try {
@@ -839,31 +840,83 @@ addEventListener('keyup', (e) => {
   keys.delete(e.code);
   if (network && mode === 'race') sendMask(masks()[0]);
 });
-for (let b of document.querySelectorAll('[data-k]')) {
-  b.onpointerdown = (e) => {
-    e.preventDefault();
-    b.setPointerCapture(e.pointerId);
-    touch = true;
-    b.classList.add('held');
-    let code = Number(b.dataset.k);
-    fingers.set(e.pointerId, code);
-    if (!network) pulses[0] |= code;
-    else sendMask(masks()[0]);
-  };
-  b.onlostpointercapture =
-    b.onpointerup =
-    b.onpointercancel =
-      (e) => {
-        b.classList.remove('held');
-        fingers.delete(e.pointerId);
-        if (network) sendMask(masks()[0]);
-      };
+// The button lights and the local/room input must reflect the same contacts,
+// including when two fingers share a button and only one of them lifts.
+function syncFingers() {
+  let next = 0;
+  for (const finger of fingers.values()) next |= finger.code;
+  if (next === touchMask) return;
+  // Remember quick action taps between frames. Never replay a released turn
+  // across the physics steps of a slow frame.
+  if (!network) pulses[0] |= next & ~touchMask & ~steering;
+  touchMask = next;
+  for (const b of touchButtons) b.classList.toggle('held', !!(next & Number(b.dataset.k)));
+  if (network) sendMask(masks()[0]);
 }
-addEventListener('blur', () => {
-  resetInput();
+function clearFingers() {
+  fingers.clear();
+  syncFingers();
+}
+function releaseFinger(e) {
+  if (fingers.delete(e.pointerId)) syncFingers();
+}
+for (const b of touchButtons) {
+  b.onpointerdown = (e) => {
+    if (mode !== 'race' || !$('scrim').hidden || document.hidden || e.button !== 0) return;
+    e.preventDefault();
+    try {
+      b.setPointerCapture?.(e.pointerId);
+    } catch {
+      // The pointer is already gone. There may be no further release event.
+      return releaseFinger(e);
+    }
+    touch = true;
+    fingers.set(e.pointerId, { origin: b, code: Number(b.dataset.k), type: e.pointerType });
+    syncFingers();
+  };
+}
+$('touch').oncontextmenu = (e) => e.preventDefault();
+addEventListener(
+  'pointermove',
+  (e) => {
+    const finger = fingers.get(e.pointerId);
+    if (!finger) return;
+    if (!e.buttons) return releaseFinger(e);
+    // Capture keeps targeting the original button. Only a steering thumb can
+    // slide between arrows, and the space outside both arrows is neutral.
+    if (!(Number(finger.origin.dataset.k) & steering)) return;
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('#touch [data-k]');
+    const code = under ? Number(under.dataset.k) & steering : 0;
+    if (code === finger.code) return;
+    finger.code = code;
+    syncFingers();
+  },
+  true,
+);
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  addEventListener(type, releaseFinger, true);
+// If the browser swallowed a pointer release, native touches still identify
+// their original buttons. Touch identifiers and pointer IDs are unrelated.
+function reconcileTouches(e) {
+  if (!fingers.size) return;
+  const active = new Set(Array.from(e.touches, (t) => t.target.closest?.('[data-k]')));
+  for (const [id, finger] of fingers)
+    if (finger.type === 'touch' && !active.has(finger.origin)) fingers.delete(id);
+  syncFingers();
+}
+for (const type of ['touchend', 'touchcancel'])
+  addEventListener(type, reconcileTouches, { capture: true, passive: true });
+function suspend() {
   if (mode === 'race' && !network) pause();
+  else resetInput();
+}
+addEventListener('blur', suspend);
+addEventListener('pagehide', suspend);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspend();
 });
 addEventListener('resize', () => {
+  clearFingers();
   if (stage && g && mode === 'pause') render(g);
 });
 function disconnect() {
