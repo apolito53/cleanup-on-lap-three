@@ -4,7 +4,6 @@ import {
   ink,
   rubber,
   milk,
-  steel,
   sin,
   PI,
   abs,
@@ -24,6 +23,9 @@ import {
   bar,
   bake,
 } from './shapes.js';
+import { dress } from './wardrobe.js';
+import { makeCart } from './garage.js';
+import { cartSlots } from './looks.js';
 import { gravy } from './pets/gravy.js';
 import { brisket } from './pets/brisket.js';
 import { maxwell, remi } from './pets/cats.js';
@@ -51,88 +53,31 @@ const drivers = {
   olive,
   steve,
 };
-// Only the paint depends on the grid slot. Share the baked geometry across
-// the gallery, the race and every rematch, independently of the pet riding it.
+// Only cache stock carts. Custom frames have a mutable cargo draw range
+// and the number of possible outfits is far too large for a permanent cache.
 const frames = new Map();
 export function cartTemplate(id) {
   const C = colors[id % colors.length];
-  if (frames.has(C)) return frames.get(C);
-  const frame = group(),
-    red = 0xe92724;
-  box(frame, ink, 0, 0.29, 0.15, 1.16, 0.12, 2.12);
-  box(frame, steel, 0, 0.37, 0.18, 1.12, 0.058, 2.06);
-  box(frame, rubber, 0, 0.42, 0.85, 1.27, 0.05, 0.66);
-  for (let i = 0; i <= 9; i++)
-    bar(frame, steel, [-0.52 + i * 0.116, 0.52, -1.04], [-0.52 + i * 0.116, 0.52, 0.39], 0.017);
-  for (let k of [-1, 1]) {
-    bar(frame, steel, [k * 0.57, 0.25, 0.88], [k * 0.65, 1.4, 0.53], 0.049);
-    bar(frame, ink, [k * 0.49, 0.23, -0.79], [k * 0.49, 0.23, 0.86], 0.045);
-    for (let i = 0; i <= 5; i++) {
-      let f = i / 5,
-        x = k * (0.52 + 0.1 * f),
-        y = 0.53 + f * 0.73;
-      bar(frame, steel, [x, y, -1.02 - 0.15 * f], [x, y, 0.41 + f * 0.11], i % 5 ? 0.015 : 0.035);
-      bar(
-        frame,
-        i === 5 ? C : steel,
-        [-abs(x), y, k < 0 ? -1.02 - 0.15 * f : 0.41 + f * 0.11],
-        [abs(x), y, k < 0 ? -1.02 - 0.15 * f : 0.41 + f * 0.11],
-        i % 5 ? 0.014 : 0.034,
-      );
-    }
-    for (let i = 0; i <= 11; i++) {
-      let f = i / 11;
-      bar(
-        frame,
-        steel,
-        [k * 0.52, 0.52, -1.02 + 1.43 * f],
-        [k * 0.62, 1.26, -1.17 + 1.69 * f],
-        i % 11 ? 0.016 : 0.03,
-      );
-      bar(
-        frame,
-        steel,
-        [-0.52 + f * 1.04, 0.52, k < 0 ? -1.02 : 0.41],
-        [-0.62 + f * 1.24, 1.26, k < 0 ? -1.17 : 0.52],
-        0.015,
-      );
-    }
-    box(frame, red, k * 0.595, 1.225, -1.14, 0.13, 0.098, 0.15);
-    for (let z of [-0.82, 0.83]) {
-      box(frame, steel, k * 0.535, 0.23, z, 0.18, 0.21, 0.12);
-      for (let [x, R, w, c] of [
-        [0.54, 0.192, 0.163, rubber],
-        [0.63, 0.117, 0.027, steel],
-        [0.653, 0.072, 0.028, C],
-      ]) {
-        cyl(frame, c, k * x, 0.19, z, R, w).rotation.z = PI / 2;
-      }
-    }
-    // Fire extinguisher jet pods
-    for (let [z, R, L, c] of [
-      [0.28, 0.175, 1.02, ink],
-      [0.23, 0.184, 0.76, C],
-      [-0.24, 0.146, 0.16, steel],
-      [0.58, 0.19, 0.079, steel],
-      [0.75, 0.21, 0.15, steel],
-      [0.84, 0.172, 0.05, ink],
-      [0.87, 0.123, 0.045, 0xff4d12],
-      [0.9, 0.076, 0.02, 0xffcc45],
-    ]) {
-      cyl(frame, c, k * 0.732, 0.46, z, R, L).rotation.x = PI / 2;
-    }
-    for (let i = 0; i < 5; i++)
-      box(frame, i % 2 ? milk : ink, k * 0.916, 0.46, 0.035 + i * 0.09, 0.015, 0.115, 0.086);
-  }
-  bar(frame, red, [-0.77, 1.4, 0.54], [0.77, 1.4, 0.54], 0.068);
-  box(frame, C, 0, 0.93, -1.13, 0.64, 0.34, 0.084);
-  for (let k of [-1, 1])
-    box(frame, milk, k * 0.09, 0.94, -1.19, 0.24, 0.072, 0.03).rotation.z = -k * 0.62;
-  bake(frame);
-  const mesh = frame.children[0].removeFromParent();
-  frames.set(C, mesh);
-  return mesh;
+  if (!frames.has(C)) frames.set(C, makeCart(id));
+  return frames.get(C);
 }
+
+export function setFrame(driver, id, look) {
+  const { frame } = driver;
+  if (driver.customFrame) frame.geometry.dispose();
+  driver.customFrame = cartSlots.some((key) => look?.[key]);
+  frame.geometry = (driver.customFrame ? makeCart(id, look) : cartTemplate(id)).geometry;
+  driver.look = look;
+}
+
+// The meshes built by part() own their geometry, but share materials across rigs.
+export function releaseRig(driver) {
+  driver.root.traverse((node) => {
+    if (node === driver.frame && !driver.customFrame) return;
+    if (node.isMesh) node.geometry.dispose();
+  });
+}
+
 export function goose(parent) {
   const g = group(parent),
     body = group(g),
@@ -172,7 +117,7 @@ export function goose(parent) {
     },
   };
 }
-function face(parent, C) {
+function face(parent, C, hat) {
   const h = group(parent),
     gray = 0x747789,
     black = 0x272438;
@@ -187,6 +132,7 @@ function face(parent, C) {
     ball(h, 0xffffff, k * 0.183 + 0.023, 0.026, -0.645, 0.022);
     ball(h, black, k * 0.39, 0.351, 0.026, 0.13, 0.204, 0.12).rotation.z = -k * 0.55;
     ball(h, 0xf39c7c, k * 0.405, 0.384, -0.04, 0.077, 0.116, 0.068).rotation.z = -k * 0.55;
+    if (hat) continue;
     cyl(h, ink, k * 0.505, -0.05, 0.035, 0.136, 0.097).rotation.z = PI * 0.5;
     cyl(h, C, k * 0.554, -0.05, 0.035, 0.092, 0.039).rotation.z = PI * 0.5;
   }
@@ -194,6 +140,7 @@ function face(parent, C) {
   ball(h, 0xff7067, 0, -0.264, -0.585, 0.064, 0.043, 0.031);
   ball(h, milk, 0, -0.136, -0.559, 0.189, 0.091, 0.112);
   ball(h, rubber, 0, -0.091, -0.642, 0.087, 0.061, 0.06);
+  if (hat) return bake(h);
   // Riding helmet, broad stripe and rubber rim
   const cap = new T.SphereGeometry(0.565, 32, 16, 0, 2 * PI, 0, 1.5);
   part(h, cap, C, 0, 0.071, 0.018, 1, 0.84, 1);
@@ -215,18 +162,18 @@ function face(parent, C) {
     box(h, ink, (i - 1) * 0.099, 0.212, 0.558, 0.051, 0.067, 0.02).rotation.z = 0.35;
   return bake(h);
 }
-export function rig(parent, id = 0, pet) {
+export function rig(parent, id = 0, pet, look = {}) {
   const root = group(parent),
     body = group(root, 0, 0.35, 0),
     lean = group(body, 0, -0.35, 0),
     C = colors[id % colors.length];
-  const frame = cartTemplate(id).clone();
+  const customFrame = cartSlots.some((key) => look[key]);
+  const frame = customFrame ? makeCart(id, look) : cartTemplate(id).clone();
   lean.add(frame);
   let hip = group(lean),
     coat = group(hip),
     animal = Object.hasOwn(drivers, pet) ? drivers[pet](hip, coat) : null,
-    head = animal?.head ?? face(hip, C),
-    sleeve = animal?.sleeve ?? C;
+    head = animal?.head ?? face(hip, C, look.hat);
   if (!animal) {
     ball(coat, 0x373347, 0, 0, 0, 0.317, 0.23, 0.292);
     ball(coat, C, 0, 0.204, -0.092, 0.357, 0.35, 0.297);
@@ -244,6 +191,8 @@ export function rig(parent, id = 0, pet) {
           0.022,
         );
   }
+  const clothes = dress({ pet: pet ?? 'bob', head, hip, coat, look });
+  const sleeve = clothes?.sleeve ?? animal?.sleeve ?? C;
   bake(coat);
   let limbs = [],
     tail = [],
@@ -253,7 +202,7 @@ export function rig(parent, id = 0, pet) {
       shin = cyl(lean, animal?.fur ?? ink, 0, 0, 0, 1, 1);
     let knee = bead(lean, animal?.fur ?? 0x35354a, 0, 0, 0, 0.115),
       upper = cyl(lean, sleeve, 0, 0, 0, 1, 1),
-      arm = cyl(lean, animal?.forearm?.(k) ?? sleeve, 0, 0, 0, 1, 1),
+      arm = cyl(lean, clothes?.forearm ?? animal?.forearm?.(k) ?? sleeve, 0, 0, 0, 1, 1),
       elbow = ball(lean, sleeve, 0, 0, 0, 0.125),
       hand = group(lean);
     const paw = animal?.forepaw?.(k) ?? animal?.paw ?? rubber;
@@ -297,7 +246,23 @@ export function rig(parent, id = 0, pet) {
       );
   const bird = goose(lean);
   bird.g.position.set(0, 0.858, -0.4);
-  return { root, body, lean, frame, hip, head, limbs, tail, jets, bird, animal, pet };
+  return {
+    root,
+    body,
+    lean,
+    frame,
+    hip,
+    head,
+    limbs,
+    tail,
+    jets,
+    bird,
+    animal,
+    pet,
+    look,
+    customFrame,
+    animateGear: clothes?.animateGear,
+  };
 }
 // Normalized independent action phases. Preparation, weight shift, extension, snatch, recoil and recovery.
 function beat(t, points) {
@@ -332,6 +297,7 @@ export function pose(
     flail = 0,
     spill = 2,
     glance = 0,
+    fitting = false,
   } = {},
 ) {
   let a = beat(reach, [
@@ -432,6 +398,7 @@ export function pose(
     h.rotation.y += peek * 1.48;
     r.animal.animate(t, speed, abs(peek), max(air, over));
   }
+  r.animateGear?.(t, speed, goosed > 1);
   r.hip.updateMatrix();
   for (let { k, boot, leg, knee, shin, upper, elbow, arm, hand } of r.limbs) {
     boot.position.set(
@@ -451,6 +418,12 @@ export function pose(
     link(shin, K, F, 0.103);
     let S = vec(0.297 * k, 0.329, -0.115).applyMatrix4(r.hip.matrix),
       H = hand.position.set(k * 0.463, 1.421, 0.543);
+    // On the fitting stand the handle is gone. Drop both paws beside the
+    // jacket, keeping the wider drivers' arms clear of their torso.
+    if (fitting) {
+      const width = r.pet === 'steve' ? 0.77 : r.pet === 'theo' ? 0.64 : 0.51;
+      H.set(k * width, 0.863 + 0.022 * sin(t * 3 + k), 0.723);
+    }
     if (k === side) {
       H.x += b * k * 1.071;
       H.y += b * 0.031 + 0.29 * sin(max(0, b) * PI);
@@ -460,6 +433,7 @@ export function pose(
     E.x += k * (0.115 + max(0, w) * 0.109);
     E.y -= 0.137 + 0.05 * hop;
     E.z += 0.05 + 0.117 * w;
+    if (fitting) E.set(H.x * 0.988, 1.129, 0.899);
     link(upper, S, E, 0.12);
     link(arm, E, H, 0.109);
   }
@@ -478,6 +452,10 @@ export function pose(
     j.visible = jet || speed > 0.36;
     j.scale.z = (jet ? 1.56 : 0.218) * (0.95 + 0.22 * sin(t * 51 + i));
   });
+  // Let the real goose take over the basket while the item is held.
+  const geometry = r.frame.geometry;
+  const empty = geometry.userData.emptyCount;
+  if (empty) geometry.setDrawRange(0, goosed === 1 ? empty : Infinity);
   r.bird.g.visible = goosed > 0;
   if (goosed) {
     r.bird.g.position.set(

@@ -9,6 +9,7 @@ import {
   cone,
   cyl,
   cartTemplate,
+  releaseRig,
   lights,
   bake,
   rig,
@@ -23,6 +24,7 @@ import {
   max,
   PI,
 } from './cast.js';
+import { sameLook } from './looks.js';
 import { diff, rng } from './race.js';
 import { course } from './courses.js';
 import { market, paint } from './market.js';
@@ -44,9 +46,9 @@ function shadow(g, w, d) {
   a.position.y = 0.039;
   return a;
 }
-function van(id, pet) {
+function van(id, pet, look) {
   const parent = group();
-  let a = rig(parent, id, pet),
+  let a = rig(parent, id, pet, look),
     extra = group(parent),
     parasol = group(a.lean),
     bees = [],
@@ -85,7 +87,28 @@ function van(id, pet) {
   }
   const rope = cyl(plug, 0xb83916, 0, 0, 0, 0.04, 1),
     tip = cone(plug, 0xd4351c, 0, 0, 0, 0.29, 0.35, 0.071);
-  return Object.assign(a, { parent, ground, shade, extra, bees, parasol, plug, rope, tip, magnet });
+  // Only these auxiliary effects allocate unique materials.
+  const release = () => {
+    releaseRig(a);
+    for (const effect of [extra, plug]) effect.traverse((o) => o.geometry?.dispose());
+    for (const effect of [parasol, magnet])
+      effect.traverse((o) => {
+        if (o.isMesh && !o.material.vertexColors) o.material.dispose();
+      });
+  };
+  return Object.assign(a, {
+    release,
+    parent,
+    ground,
+    shade,
+    extra,
+    bees,
+    parasol,
+    plug,
+    rope,
+    tip,
+    magnet,
+  });
 }
 const eco = () => matchMedia('(pointer:coarse)').matches;
 function sync(a, r, q, { put, road: { at, ramps, length } }) {
@@ -314,11 +337,26 @@ export class Stage {
     // Bob wears the seat's colour. Other models can move between seats.
     // Two players can pick the same driver but must never share a live rig.
     const model = (r) => r.driver ?? r.pet ?? 'bob';
-    if (this.cars.length !== q.rs.length || q.rs.some((r) => this.cars[r.id].pet !== model(r))) {
+    if (
+      this.cars.length !== q.rs.length ||
+      q.rs.some((r) => {
+        const car = this.cars[r.id];
+        return car.pet !== model(r) || !sameLook(car.style, r.look);
+      })
+    ) {
       const copies = new Map();
-      for (const car of this.cars) scene.remove(car.parent);
+      for (const car of this.cars) {
+        scene.remove(car.parent);
+        if (car.style) car.release();
+      }
       this.cars = q.rs.map((r) => {
         const id = model(r);
+        if (r.look) {
+          const car = van(r.id, id, r.look);
+          car.style = r.look;
+          scene.add(car.parent);
+          return car;
+        }
         const copy = copies.get(id) ?? 0;
         copies.set(id, copy + 1);
         const key = id === 'bob' ? r.id : id + ':' + copy;

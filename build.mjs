@@ -37,6 +37,7 @@ async function buildClient(file, hosted) {
   const html = fs
     .readFileSync('src/index.html', 'utf8')
     .replace('@@BUNDLE@@', () => code)
+    .replace('@@SHOP@@', () => fs.readFileSync('src/shop.css', 'utf8'))
     .replace('@@CHARACTERS@@', () => fs.readFileSync('src/characters.css', 'utf8'))
     .replace('@@TOUCH@@', () => fs.readFileSync('src/touch.css', 'utf8'))
     .replace(/@@PREVIEW_([a-z]+)@@/g, (_, id) =>

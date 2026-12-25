@@ -19,7 +19,11 @@ import {
 } from './src/race.js';
 import { awards } from './src/awards.js';
 import { tint } from './src/hud.js';
-import { rig, pose } from './src/cast.js';
+import { rig, pose, setFrame, cartTemplate, releaseRig } from './src/cast.js';
+import { catalog, slots, cartSlots, driverSlots, cleanLook } from './src/looks.js';
+import { specials, lookHash, readLink, randomLook } from './src/specials.js';
+import { makeCart } from './src/garage.js';
+import { wardrobeParts } from './src/wardrobe.js';
 import { pets, localSeed, characters, character } from './src/rivals.js';
 import { stickSample } from './src/steering.js';
 
@@ -688,3 +692,122 @@ check('cart frames share only immutable geometry and retain their grid colours',
   assert.equal(a.frame.parent, a.lean);
   assert.equal(b.frame.parent, b.lean);
 });
+
+check('garage IDs are unique per slot and every special shares a valid driver and look', () => {
+  assert.equal(slots.length, cartSlots.length + driverSlots.length);
+  for (const slot of slots) {
+    const items = catalog[slot];
+    assert.ok(
+      items.length && items.every(({ name, id }) => name.trim() && /^[\w-]+$/.test(id)),
+      slot,
+    );
+    assert.equal(new Set(items.map((item) => item.id)).size, items.length, slot);
+  }
+  assert.equal(new Set(specials.map((s) => s.name)).size, specials.length);
+  assert.equal(new Set(specials.map((s) => lookHash(s.pet, s.look))).size, specials.length);
+  for (const { name, pet, look } of specials) {
+    const driver = characters.find((c) => c.id === pet);
+    assert.ok(driver && name.trim() && Object.keys(look).length, name);
+    assert.deepEqual(readLink(lookHash(pet, look), characters), { driver, look }, name);
+  }
+});
+
+check('garage links and saves accept only known items in their own slots', () => {
+  for (const n of [0, 1 - Number.EPSILON]) {
+    const look = randomLook(() => n);
+    assert.deepEqual(Object.keys(look), slots);
+    assert.deepEqual(readLink(lookHash('steve', look), characters).look, look);
+  }
+  const junk = Object.assign(Object.create({ hat: 'burger' }), {
+    cargo: 'duck',
+    wheels: 'laser',
+    paint: ['laser'],
+    outfit: 42,
+    speed: 99,
+  });
+  assert.deepEqual(cleanLook(junk), { cargo: 'duck' });
+  for (const invalid of [null, 42, 'duck', [{ cargo: 'duck' }]])
+    assert.deepEqual(cleanLook(invalid), {});
+  assert.equal(readLink('#garage/unknown?cargo=duck', characters), undefined);
+  const link = '#garage/olive?paint=laser&hat=%3Cb%3E&cargo=duck&speed=99&back=toString';
+  assert.deepEqual(readLink(link, characters), {
+    driver: character('olive'),
+    look: { paint: 'laser', cargo: 'duck' },
+  });
+});
+
+check('every wearable and cart part produces finite geometry', () => {
+  function inspect(model, label) {
+    let vertices = 0;
+    model.updateMatrixWorld();
+    model.traverse((part) => {
+      assert.ok(part.matrixWorld.elements.every(Number.isFinite), label);
+      if (!part.isMesh) return;
+      const { attributes, index } = part.geometry;
+      for (const attr of Object.values(attributes))
+        assert.ok(attr.array.every(Number.isFinite), label);
+      if (index)
+        assert.ok(
+          index.array.every((n) => n < attributes.position.count),
+          label,
+        );
+      vertices += attributes.position.count;
+      part.geometry.dispose();
+    });
+    assert.ok(vertices > 0, label);
+  }
+  for (const slot of driverSlots) {
+    for (const { id } of catalog[slot]) {
+      const part = wardrobeParts({ pet: 'beavis', look: { [slot]: id } })[slot];
+      assert.ok(part, slot + '/' + id);
+      inspect(part, slot + '/' + id);
+    }
+  }
+  // Cycle slots together to cover every item without constructing the Cartesian product.
+  const count = Math.max(...cartSlots.map((key) => catalog[key].length));
+  for (let i = 0; i < count; i++) {
+    const look = Object.fromEntries(
+      cartSlots.map((k) => [k, catalog[k][i % catalog[k].length].id]),
+    );
+    const frame = makeCart(0, look);
+    assert.ok(frame.isMesh && !frame.children.length);
+    inspect(frame, JSON.stringify(look));
+  }
+});
+
+check(
+  'a goose borrows only its own cargo or hat slot and returning to stock restores the frame',
+  () => {
+    const look = {
+      cargo: 'duck',
+      hat: 'propeller',
+      face: 'shades',
+      outfit: 'suit',
+      back: 'windup',
+    };
+    const a = rig(null, 0, 'steve', look),
+      b = rig(null, 0, 'steve', look);
+    const geo = a.frame.geometry,
+      count = geo.userData.emptyCount;
+    assert.equal(count, cartTemplate(0).geometry.index.count);
+    assert.ok(count < geo.index.count);
+    for (const goosed of [1, 2, 0]) {
+      pose(a, 2 - goosed / 10, { goosed, speed: 1, turn: 0.7 });
+      assert.equal(geo.drawRange.count, goosed === 1 ? count : Infinity);
+      assert.equal(b.frame.geometry.drawRange.count, Infinity);
+      const partial = [];
+      a.head.traverse((o) => {
+        if (o.isMesh && o.geometry.drawRange.count < o.geometry.index.count)
+          partial.push(o.geometry);
+      });
+      assert.equal(partial.length, goosed === 2 ? 1 : 0);
+      if (partial.length) assert.ok(partial[0].drawRange.count > 0, 'glasses stay on');
+      a.root.updateMatrixWorld();
+      a.root.traverse((part) => assert.ok(part.matrixWorld.elements.every(Number.isFinite)));
+    }
+    setFrame(a, 1, {});
+    assert.equal(a.frame.geometry, cartTemplate(1).geometry);
+    releaseRig(a);
+    releaseRig(b);
+  },
+);

@@ -1,11 +1,44 @@
 // node server-test.mjs [path to bundled host] [--quick [--bandwidth]]
 import { pets } from './src/rivals.js';
+import { advance, newRace, snapshot } from './src/race.js';
+import { Replay, roomLooks, sample } from './src/replay.js';
+import { catalog } from './src/looks.js';
 import { request } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
+
+const equipped = Object.fromEntries(
+  Object.entries(catalog).map(([slot, items]) => [slot, items[0].id]),
+);
+const business = { hat: 'crown', outfit: 'suit' };
+function testLooks() {
+  const args = [['P1', 'P2'], 117, 6, 'market', ['steve', 'steve']];
+  const choices = [{ ...equipped }, { ...business }, { ...business }];
+  const game = newRace(...args, choices);
+  const stock = newRace(...args);
+  choices[0].hat = 'changed after start';
+  const tape = new Replay();
+  for (let i = 0; i < 350; i++) {
+    advance(game);
+    advance(stock);
+    tape.record(game, [], [0, 1]);
+  }
+  const frame = snapshot(game);
+  for (const q of [frame, sample(tape.best.frames, 1.35)]) {
+    assert.deepEqual(q.rs[0].look, equipped);
+    assert.deepEqual(q.rs[1].look, business);
+    assert.ok(q.rs.slice(2).every((r) => !r.look));
+  }
+  for (const r of frame.rs) delete r.look;
+  assert.deepEqual(frame, snapshot(stock), 'Cosmetics never change physics, luck or rival picks');
+  assert.deepEqual(roomLooks()(frame), snapshot(stock), 'A legacy start has no cosmetics');
+  console.log(
+    'Separate split-screen looks, local highlight playback and unchanged physics passed.',
+  );
+}
 
 const file =
   process.argv.slice(2).find((s) => !s.startsWith('--')) ||
@@ -162,6 +195,7 @@ async function testOrigin() {
   }
 }
 try {
+  testLooks();
   await testOrigin();
   base = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Host not listening')), 5000);
@@ -193,8 +227,13 @@ try {
   assert.ok([1009, 1006].includes((await closed)[0]));
   const a = await open(),
     b = await open();
-  a.ask('create', { name: '<Pep>', driver: 'unknown' });
-  const { code } = await waitFor(a, (m) => m.type === 'lobby');
+  a.ask('create', {
+    name: '<Pep>',
+    driver: 'unknown',
+    look: { ...business, face: ['shades'], back: 'constructor', speed: 99, paint: '<img>' },
+  });
+  const { code, players } = await waitFor(a, (m) => m.type === 'lobby');
+  assert.deepEqual(players[0].look, business);
   assert.match(code, /^[A-Z2-9]{4}$/);
   a.ask('start');
   await waitFor(a, (m) => m.type === 'error');
@@ -210,8 +249,17 @@ try {
     lobby.players.map((p) => p.driver),
     ['bob', 'steve'],
   );
-  a.ask('driver', { driver: 'beavis' });
-  await waitFor(b, (m) => m.type === 'lobby' && m.players[0].driver === 'beavis');
+  assert.equal(lobby.players[1].look, undefined);
+  a.ask('driver', { driver: 'beavis', look: { hat: '__proto__' } });
+  const stock = await waitFor(b, (m) => m.type === 'lobby' && m.players[0].driver === 'beavis');
+  assert.equal(stock.players[0].look, undefined);
+  // Change clothes without changing drivers.
+  a.ask('driver', { driver: 'beavis', look: equipped });
+  const changed = await waitFor(
+    b,
+    (m) => m.type === 'lobby' && m.players[0].look?.hat === equipped.hat,
+  );
+  assert.deepEqual(changed.players[0].look, equipped);
   assert.notEqual(lobby.host, lobby.id);
   assert.ok(lobby.players.every((p) => p.voice === false));
   b.ask('voice', { enabled: true });
@@ -219,9 +267,14 @@ try {
   b.ask('start');
   await waitFor(b, (m) => m.type === 'error');
   a.ask('start');
-  assert.equal((await waitFor(a, (m) => m.type === 'start')).id, 0);
-  assert.equal((await waitFor(b, (m) => m.type === 'start')).id, 1);
-  b.ask('driver', { driver: 'milo' }); // Cannot swap during a race.
+  const hostStart = await waitFor(a, (m) => m.type === 'start');
+  const guestStart = await waitFor(b, (m) => m.type === 'start');
+  assert.equal(hostStart.id, 0);
+  assert.equal(guestStart.id, 1);
+  assert.deepEqual(hostStart.looks, [equipped, null]);
+  assert.deepEqual(guestStart.looks, hostStart.looks);
+  const dress = roomLooks(guestStart.looks);
+  b.ask('driver', { driver: 'milo', look: business }); // Cannot swap during a race.
   const c = await open();
   c.ask('join', { code });
   await waitFor(c, (m) => m.type === 'error');
@@ -256,6 +309,9 @@ try {
   const state = await waitFor(a, (m) => m.type === 'state' && m.q.t > 0.1, 10000);
   const other = await waitFor(b, (m) => m.type === 'state' && m.q.t === state.q.t);
   assert.deepEqual(state.q, other.q);
+  assert.ok(state.q.rs.every((r) => !Object.hasOwn(r, 'look')));
+  assert.deepEqual(dress(other.q).rs[0].look, equipped);
+  assert.equal(other.q.rs[1].look, undefined);
   assert.equal(state.q.rs.length, 6);
   assert.deepEqual(
     state.q.rs.slice(0, 2).map((r) => r.driver),
@@ -283,11 +339,12 @@ try {
   await waitFor(b, (m) => m.type === 'state' && m.q.t > quarter.q.t && !m.q.rs[0].last);
   console.log('Partial steering, input bounds, digital fallback and neutral release passed.');
   a.close();
-  await waitFor(b, (m) => m.type === 'state' && m.q.rs[0].bot);
+  const handoff = await waitFor(b, (m) => m.type === 'state' && m.q.rs[0].bot);
+  assert.deepEqual(dress(handoff.q).rs[0].look, equipped);
   console.log(
     'HTTP, origin guard, room ownership, names, two-client start, inputs, shared state, late-join rejection and bot handoff passed.',
   );
-  c.ask('create', { name: 'Third', driver: 'olive', version: 3, track: 'warehouse' });
+  c.ask('create', { name: 'Third', driver: 'olive', look: business, version: 3, track: 'warehouse' });
   const alt = await waitFor(c, (m) => m.type === 'lobby');
   assert.equal(alt.track, 'warehouse');
   const legacy = await open();
@@ -298,15 +355,19 @@ try {
   for (let i = 0; i < 11; i++) {
     const p = await open(i !== 10);
     others.push(p);
-    p.ask('join', { code: alt.code, version: 3, driver: i === 10 ? 'leena' : undefined });
+    p.ask('join', { code: alt.code, version: 3, driver: i === 10 ? 'leena' : undefined, look: equipped });
     await waitFor(p, (m) => m.type === 'lobby' && m.players.length === i + 2);
   }
   const spare = await open();
   spare.ask('join', { code: alt.code, version: 3 });
   assert.match((await waitFor(spare, (m) => m.type === 'error')).message, /12 carts/);
   c.ask('start');
+  const grid = (await waitFor(others[10], (m) => m.type === 'start')).looks;
+  assert.deepEqual(grid, [business, ...Array(11).fill(equipped)]);
+  const dressPack = roomLooks(grid);
   const pack = await waitFor(others[10], (m) => m.type === 'state');
   assert.equal(pack.q.track, 'warehouse');
+  assert.deepEqual(dressPack(pack.q).rs[11].look, equipped);
   assert.equal(pack.q.rs.length, 12);
   assert.equal(new Set(pack.q.rs.map((r) => r.x)).size, 6);
   assert.ok(pack.q.rs.every((r) => !r.bot));
@@ -385,6 +446,11 @@ try {
     assert.ok(best.frames.some((q) => q.t === best.at));
     assert.ok(best.frames.every((q) => q.track === 'warehouse' && q.rs[0].driver === 'olive'));
     assert.ok(best.frames.every((q) => q.rs[11].driver === 'leena'));
+    assert.ok(best.frames.every((q) => q.rs.every((r) => !Object.hasOwn(r, 'look'))));
+    best.frames.forEach(dressPack);
+    const moment = sample(best.frames, best.at);
+    assert.deepEqual(moment.rs[0].look, business);
+    assert.deepEqual(moment.rs[11].look, equipped);
     assert.ok(events.every((e) => e.t >= best.frames[0].t - 1.5 && e.t <= best.frames.at(-1).t));
     spectator.ask('replay');
     await waitFor(spectator, (m) => m.type === 'error');
@@ -403,7 +469,9 @@ try {
     await waitFor(spare, (m) => m.type === 'lobby' && m.players.length === 2);
     b.ask('start');
     assert.equal((await waitFor(b, (m) => m.type === 'start')).id, 0);
-    assert.equal((await waitFor(spare, (m) => m.type === 'start')).id, 1);
+    const rematch = await waitFor(spare, (m) => m.type === 'start');
+    assert.equal(rematch.id, 1);
+    assert.deepEqual(rematch.looks, [null, null]);
     const restart = await waitFor(spare, (m) => m.type === 'state');
     assert.ok(restart.q.t < -3 && !restart.q.end);
     assert.deepEqual(restart.q.rs.map((r) => r.driver).slice(0, 2), ['steve', 'bob']);

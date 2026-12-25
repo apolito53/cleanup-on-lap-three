@@ -1,5 +1,20 @@
 import { patrols } from './courses.js';
-import { snapshot, clamp } from './race.js';
+import { snapshot, raceLook } from './race.js';
+
+// WebSockets deliver start before any states. Use the same immutable grid
+// for live frames and the security camera, even after a player disconnects.
+// Older hosts omit the grid and every racer keeps the original appearance.
+export function roomLooks(list) {
+  const grid = Array.isArray(list) ? list.slice(0, 12).map(raceLook) : [];
+  return (frame) => {
+    for (const r of frame.rs) {
+      const look = grid[r.id];
+      if (look) r.look = look;
+    }
+    return frame;
+  };
+}
+
 const channels = [
   's',
   'x',

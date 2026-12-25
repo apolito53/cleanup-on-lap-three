@@ -1,17 +1,19 @@
 import { courses, course, hasCourse } from './courses.js';
 import { hostedOrigin, roomEndpoint, ROOM_PROTOCOL } from './endpoints.js';
 import { recordType, recorder } from './save.js';
-import { newRace, advance, rank, items, details, dt, clamp, KEY } from './race.js';
+import { newRace, raceLook, advance, rank, items, details, dt, clamp, KEY } from './race.js';
 import { Stage } from './stage.js';
 import { Showroom } from './pets/showroom.js';
 import { pets, localSeed, character, characters } from './rivals.js';
+import { shop, shopMarkup, saveLook, savedLook } from './shop.js';
+import { readLink, specials } from './specials.js';
 import { driverTicket, selector, selectCharacter } from './characters.js';
 import { bindSteering, chooser, stickSample } from './steering.js';
 import { HUD, ordinal, tint, clock } from './hud.js';
 import { Voice } from './voice.js';
 import { awards } from './awards.js';
 import { Sound } from './sound.js';
-import { Replay, sample } from './replay.js';
+import { Replay, sample, roomLooks } from './replay.js';
 let capture = null,
   clipFile = null,
   prevPlay = 0;
@@ -32,6 +34,7 @@ const esc = (v) =>
   );
 const wait = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
 let stage,
+  showroom,
   mode = 'menu',
   hud = new HUD($('hud')),
   sound = new Sound(),
@@ -147,6 +150,7 @@ document.addEventListener(
   true,
 );
 function hidePanel() {
+  showroom?.close();
   $('start').inert = $('options').inert = false;
   pollDriver = null;
   set('scrim', false);
@@ -155,6 +159,7 @@ function hidePanel() {
   closePanel = null;
 }
 function modal(title, html, back = null) {
+  showroom?.close();
   $('start').inert = $('options').inert = true;
   pollDriver = null;
   $('panel').className = '';
@@ -368,18 +373,49 @@ const seats = [character(get('driver')), character(get('driver2') || 'steve')];
 function driverRow(seat = 0, label) {
   return `<button class="ticket strip" id="seat${seat}">${driverTicket(seats[seat], label)}</button>`;
 }
-function selectDriver(seat, back, current = seats[seat], inRoom = false) {
+function selectDriver(seat, back, current = seats[seat], inRoom = false, direct = false, initial) {
   const leave = () => {
+    if (direct && location.hash.startsWith('#garage')) {
+      try {
+        history.replaceState(null, '', location.pathname + location.search);
+      } catch {}
+    }
     back();
-    $(back === hidePanel ? 'driverSelect' : 'seat' + seat)?.focus({ preventScroll: true });
+    $(direct ? 'garage' : back === hidePanel ? 'driverSelect' : 'seat' + seat)?.focus({
+      preventScroll: true,
+    });
   };
   const save = (c) => {
     seats[seat] = c;
     remember(seat === 0 ? 'driver' : 'driver2', c.id);
     if (seat === 0) $('driverSelect').innerHTML = driverTicket(c);
-    if (inRoom) tell({ type: 'driver', driver: c.id });
+    if (inRoom) tell({ type: 'driver', driver: c.id, look: savedLook(c, seat) });
     leave();
   };
+  function customize(c) {
+    const cancel = direct ? leave : () => selectDriver(seat, back, c, inRoom);
+    modal(back === splitMenu ? 'P' + (seat + 1) + ' garage' : 'Garage', shopMarkup, cancel);
+    $('panel').className = 'boutique';
+    try {
+      showroom ??= new Showroom();
+      pollDriver = shop(
+        $('panel'),
+        showroom,
+        seat,
+        c,
+        initial,
+        (driver, look) => {
+          saveLook(driver, seat, look, remember);
+          save(driver);
+        },
+        cancel,
+        remember,
+      );
+    } catch (e) {
+      previewError(e, cancel);
+    }
+  }
+  if (direct) return customize(current);
   modal(
     back === splitMenu ? 'P' + (seat + 1) + ' • Select a character' : 'Select a character',
     selector,
@@ -388,13 +424,23 @@ function selectDriver(seat, back, current = seats[seat], inRoom = false) {
   $('panel').className = 'petroom picker';
   try {
     showroom ??= new Showroom();
-    pollDriver = selectCharacter($('panel'), showroom, current, seat, save, leave);
+    pollDriver = selectCharacter(
+      $('panel'),
+      showroom,
+      current,
+      seat,
+      save,
+      leave,
+      customize,
+      savedLook,
+    );
   } catch (e) {
     previewError(e, leave);
   }
 }
 $('driverSelect').innerHTML = driverTicket(seats[0]);
 $('driverSelect').onclick = () => selectDriver(0, hidePanel);
+$('garage').onclick = () => selectDriver(0, hidePanel, seats[0], false, true);
 function splitMenu() {
   modal(
     'Split screen',
@@ -455,26 +501,33 @@ function begin(players, state) {
   screens('race');
   if (g) render(g);
 }
+const partyLooks = new Map(specials.map(({ pet, look }) => [pet, raceLook(look)]));
+const petGrid = () => pets.length + Number(!pets.includes(seats[0]));
+let costumeParty = get('costumeParty') === 'true';
 async function local(n, allPets = false, beside) {
   activated();
   hidePanel();
   if (!(await ready())) return;
   racingPets = allPets;
-  begin(
-    n === 1 ? [0] : [0, 1],
-    newRace(
-      n === 1 ? ['You'] : ['P1', 'P2'],
-      localSeed(beside),
-      allPets ? pets.length + Number(!pets.includes(seats[0])) : selected.grid,
-      selected.id,
-      seats.map((c) => c.id),
-    ),
+  const state = newRace(
+    n === 1 ? ['You'] : ['P1', 'P2'],
+    localSeed(beside),
+    allPets ? petGrid() : selected.grid,
+    selected.id,
+    seats.map((c) => c.id),
+    seats.map(savedLook),
   );
+  // Restarts, rematches and track changes all retain the full pet grid.
+  if (costumeParty && allPets) {
+    for (const r of state.rs) {
+      if (r.bot && partyLooks.has(r.pet)) r.look = partyLooks.get(r.pet);
+    }
+  }
+  begin(n === 1 ? [0] : [0, 1], state);
 }
 $('solo').onclick = () => local(1);
 $('split').onclick = splitMenu;
 $('help').onclick = () => help();
-let showroom;
 let neighbour = pets.find((p) => location.hash === '#pet-' + p.id)?.id;
 function showPets() {
   const close = () => {
@@ -484,6 +537,7 @@ function showPets() {
   modal(
     'Meet the pets',
     '<div id="petDeck"></div><footer><span class="guide">Drag to turn &nbsp;•&nbsp; Tap to zoom</span>' +
+      `<button class="mini" id="costumeParty" role="switch" aria-checked="${costumeParty}" aria-controls="petDeck">Costume party</button>` +
       btn('racePets', 'Race the pets', null, 'gold') +
       '</footer>',
     close,
@@ -491,7 +545,13 @@ function showPets() {
   $('panel').className = 'petroom';
   try {
     showroom ??= new Showroom();
-    showroom.open($('petDeck'), neighbour);
+    showroom.open($('petDeck'), neighbour, costumeParty ? partyLooks : null);
+    $('costumeParty').onclick = () => {
+      costumeParty = !costumeParty;
+      remember('costumeParty', String(costumeParty));
+      $('costumeParty').setAttribute('aria-checked', String(costumeParty));
+      showroom.showPage($('petDeck'), costumeParty ? partyLooks : null);
+    };
     $('racePets').onclick = () => {
       local(1, true, neighbour);
       neighbour = undefined;
@@ -1331,6 +1391,7 @@ async function connect(type) {
   $('error').textContent = 'Connecting…';
   dial(0);
   function dial(attempt) {
+    let dressFrame = roomLooks();
     let ws;
     try {
       ws = network = new WebSocket(roomEndpoint(location.origin, __HOSTED__));
@@ -1346,6 +1407,7 @@ async function connect(type) {
         code,
         track: selected.id,
         driver: seats[0].id,
+        look: savedLook(seats[0], 0),
         version: 3,
         protocol: ROOM_PROTOCOL,
       });
@@ -1379,15 +1441,17 @@ async function connect(type) {
         listeners = m.players;
         refreshMic();
       } else if (m.type === 'highlight') {
+        m.best.frames.forEach(dressFrame);
         roomTape = m;
       } else if (m.type === 'replay') {
         if (g?.end && !capture && replay?.best) watchReplay();
       } else if (m.type === 'start') {
+        dressFrame = roomLooks(m.looks);
         begin([m.id], null);
       } else if (m.type === 'state') {
         if (!queue.length) netTarget = m.q.t;
         lastState = performance.now();
-        queue.push(m.q);
+        queue.push(dressFrame(m.q));
         if (queue.length > 16) queue.shift();
       } else if (m.type === 'error') {
         // A new socket can reach a different worker. Retry only unclaimed joins,
@@ -1413,6 +1477,14 @@ async function connect(type) {
   }
 }
 $('party').onclick = () => party();
+function openGarageLink() {
+  if (mode !== 'menu' || network || !$('scrim').hidden) return;
+  const shared = readLink(location.hash, characters);
+  if (shared || location.hash === '#garage')
+    selectDriver(0, hidePanel, shared?.driver, false, true, shared?.look);
+}
+openGarageLink();
+addEventListener('hashchange', openGarageLink);
 if (location.hash === '#steering') steeringMenu();
 if (location.hash === '#pet-drivers' || neighbour) showPets();
 const featured = characters.find((c) => location.hash === '#driver-' + c.id);
