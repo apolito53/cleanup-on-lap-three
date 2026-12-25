@@ -223,7 +223,8 @@ function tags(c, q, r, cam, w, h, target) {
     if (b === r) continue;
     let d = diff(b.s - r.s);
     if (d < -0.9 || d > 24) continue;
-    let p = at(b.s, b.x, (b.pet ? 2.86 : 2.55) + b.y + (b.bird ? 0.74 : 0));
+    const tall = b.pet || (b.driver && b.driver !== 'bob');
+    let p = at(b.s, b.x, (tall ? 2.86 : 2.55) + b.y + (b.bird ? 0.74 : 0));
     a.set(p.x, p.y, p.z).project(cam);
     let x = (a.x + 1) * w * 0.5,
       y = (1 - a.y) * h * 0.5;

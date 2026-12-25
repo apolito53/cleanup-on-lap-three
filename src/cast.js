@@ -29,6 +29,7 @@ import { brisket } from './pets/brisket.js';
 import { maxwell, remi } from './pets/cats.js';
 import { buddy } from './pets/buddy.js';
 import { moose, pepper, gaara, theo, milo, potato, beavis } from './pets/felines.js';
+import { steve } from './steve.js';
 import { mira } from './pets/mira.js';
 export * from './shapes.js';
 
@@ -46,6 +47,7 @@ const drivers = {
   buddy,
   potato,
   beavis,
+  steve,
 };
 // Only the paint depends on the grid slot. Share the baked geometry across
 // the gallery, the race and every rematch, independently of the pet riding it.

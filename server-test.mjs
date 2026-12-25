@@ -193,19 +193,25 @@ try {
   assert.ok([1009, 1006].includes((await closed)[0]));
   const a = await open(),
     b = await open();
-  a.ask('create', { name: '<Pep>' });
+  a.ask('create', { name: '<Pep>', driver: 'unknown' });
   const { code } = await waitFor(a, (m) => m.type === 'lobby');
   assert.match(code, /^[A-Z2-9]{4}$/);
   a.ask('start');
   await waitFor(a, (m) => m.type === 'error');
   b.ask('join', { name: 'Cheese', code: 'BAD!' });
   await waitFor(b, (m) => m.type === 'error');
-  b.ask('join', { name: 'Pep', code: code.toLowerCase() });
+  b.ask('join', { name: 'Pep', code: code.toLowerCase(), driver: 'steve' });
   const lobby = await waitFor(b, (m) => m.type === 'lobby' && m.players.length === 2);
   assert.deepEqual(
     lobby.players.map((p) => p.name),
     ['Pep', 'Pep 2'],
   );
+  assert.deepEqual(
+    lobby.players.map((p) => p.driver),
+    ['bob', 'steve'],
+  );
+  a.ask('driver', { driver: 'beavis' });
+  await waitFor(b, (m) => m.type === 'lobby' && m.players[0].driver === 'beavis');
   assert.notEqual(lobby.host, lobby.id);
   assert.ok(lobby.players.every((p) => p.voice === false));
   b.ask('voice', { enabled: true });
@@ -215,6 +221,7 @@ try {
   a.ask('start');
   assert.equal((await waitFor(a, (m) => m.type === 'start')).id, 0);
   assert.equal((await waitFor(b, (m) => m.type === 'start')).id, 1);
+  b.ask('driver', { driver: 'milo' }); // Cannot swap during a race.
   const c = await open();
   c.ask('join', { code });
   await waitFor(c, (m) => m.type === 'error');
@@ -250,6 +257,11 @@ try {
   const other = await waitFor(b, (m) => m.type === 'state' && m.q.t === state.q.t);
   assert.deepEqual(state.q, other.q);
   assert.equal(state.q.rs.length, 6);
+  assert.deepEqual(
+    state.q.rs.slice(0, 2).map((r) => r.driver),
+    ['beavis', 'steve'],
+  );
+  assert.ok(!state.q.rs.some((r) => r.pet === 'beavis'));
   const rivals = state.q.rs.filter((r) => r.pet);
   assert.equal(rivals.length, 4);
   assert.equal(new Set(rivals.map((r) => r.pet)).size, 4);
@@ -263,7 +275,7 @@ try {
   console.log(
     'HTTP, origin guard, room ownership, names, two-client start, inputs, shared state, late-join rejection and bot handoff passed.',
   );
-  c.ask('create', { name: 'Third' });
+  c.ask('create', { name: 'Third', driver: 'steve' });
   const alt = await waitFor(c, (m) => m.type === 'lobby');
   const others = [];
   for (let i = 0; i < 11; i++) {
@@ -348,6 +360,7 @@ try {
     const { best, events } = c.highlight;
     assert.ok(best.frames.length > 2 && best.frames.length < 75);
     assert.ok(best.frames.some((q) => q.t === best.at));
+    assert.ok(best.frames.every((q) => q.rs[0].driver === 'steve'));
     assert.ok(events.every((e) => e.t >= best.frames[0].t - 1.5 && e.t <= best.frames.at(-1).t));
     spectator.ask('replay');
     await waitFor(spectator, (m) => m.type === 'error');
@@ -369,6 +382,7 @@ try {
     assert.equal((await waitFor(spare, (m) => m.type === 'start')).id, 1);
     const restart = await waitFor(spare, (m) => m.type === 'state');
     assert.ok(restart.q.t < -3 && !restart.q.end);
+    assert.deepEqual(restart.q.rs.map((r) => r.driver).slice(0, 2), ['steve', 'bob']);
     console.log(
       'Finish, reliable event sequence, host migration, results join and rematch passed after',
       b.frames,

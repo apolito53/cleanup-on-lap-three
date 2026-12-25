@@ -20,7 +20,7 @@ import {
 import { awards } from './src/awards.js';
 import { tint } from './src/hud.js';
 import { rig, pose } from './src/cast.js';
-import { pets, localSeed } from './src/rivals.js';
+import { pets, localSeed, characters, character } from './src/rivals.js';
 
 const step = (g, n, mask = []) => {
   for (let i = 0; i < n; i++) advance(g, mask);
@@ -465,6 +465,50 @@ check('three concurrent courses finish independently with route-aware snapshots'
   });
 });
 
+check('the 15 driver slots work for players, independent of pet opponents', () => {
+  assert.deepEqual(
+    characters.map((c) => c.id),
+    ['bob', 'steve', ...pets.map((p) => p.id)],
+  );
+  assert.equal(new Set(characters.map((c) => c.id)).size, 15);
+  assert.equal(character('__proto__').id, 'bob');
+  assert.equal(character(['steve']).id, 'bob');
+  for (const { id } of characters) {
+    const g = newRace(['You'], 9, 6, 'pier', [id]);
+    const expected = newRace(['You'], 9, 6, 'pier');
+    assert.equal(g.rs[0].driver, id);
+    assert.ok(!g.rs[0].bot && !g.rs[0].pet);
+    assert.ok(g.rs.slice(1).every((r) => r.bot && r.pet && r.pet !== id));
+    for (let i = 0; i < 430; i++) {
+      advance(g);
+      advance(expected);
+    }
+    assert.deepEqual({ ...g.rs[0], driver: 'bob' }, expected.rs[0]);
+  }
+  const pair = newRace(['P1', 'P2'], 2, 6, 'market', ['steve', 'steve']);
+  assert.deepEqual(
+    pair.rs.slice(0, 2).map((r) => r.driver),
+    ['steve', 'steve'],
+  );
+  const grid = newRace(['P1', 'P2'], 12, 6, 'frost', ['beavis', 'gravy']);
+  assert.deepEqual(
+    grid.rs.slice(2).map((r) => r.pet),
+    ['brisket', 'maxwell', 'remi', 'moose'],
+  );
+  const tape = new Replay();
+  grid.t = 0;
+  for (let i = 0; i < 170; i++) {
+    advance(grid);
+    tape.record(grid, [], [0, 1]);
+  }
+  for (const q of [snapshot(grid), ...tape.buffer, ...tape.best.frames]) {
+    assert.deepEqual(
+      q.rs.slice(0, 2).map((r) => r.driver),
+      ['beavis', 'gravy'],
+    );
+  }
+});
+
 check('pets occupy only open CPU seats, keep unique names and survive tape playback', () => {
   for (const count of [1, 2, 3, 4, 5, 6, 12]) {
     const g = newRace(filed(count), 41);
@@ -562,11 +606,11 @@ check('the full pet field races on every course and keeps its identities through
   }
 });
 
-check('each pet has a distinct 3D driver and keeps its grip during the countdown and grabs', () => {
+check('Steve and all pets keep their grip through the countdown and grabs', () => {
   assert.ok(!rig(null, 1).animal);
   assert.ok(!rig(null, 1, 'unknown').animal);
   const models = new Set();
-  for (const { id } of pets) {
+  for (const { id } of characters.slice(1)) {
     const cart = rig(null, 1, id);
     assert.ok(cart.animal);
     const meshes = [];
@@ -594,7 +638,7 @@ check('each pet has a distinct 3D driver and keeps its grip during the countdown
       }
     }
   }
-  assert.equal(models.size, pets.length);
+  assert.equal(models.size, characters.length - 1);
 });
 
 check('cart frames share only immutable geometry and retain their grid colours', () => {

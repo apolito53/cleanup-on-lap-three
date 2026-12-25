@@ -3,7 +3,8 @@ import { recordType, recorder } from './save.js';
 import { newRace, advance, rank, items, details, dt, clamp, KEY } from './race.js';
 import { Stage } from './stage.js';
 import { Showroom } from './pets/showroom.js';
-import { pets, localSeed } from './rivals.js';
+import { pets, localSeed, character, characters } from './rivals.js';
+import { driverTicket, selector, selectCharacter } from './characters.js';
 import { HUD, ordinal, tint, clock } from './hud.js';
 import { Voice } from './voice.js';
 import { awards } from './awards.js';
@@ -50,6 +51,7 @@ let stage,
   queue = [],
   netTarget = 0,
   closePanel = null,
+  pollDriver = null,
   muted = false,
   touch = matchMedia('(pointer:coarse)').matches,
   lowPower = false;
@@ -139,12 +141,16 @@ document.addEventListener(
   true,
 );
 function hidePanel() {
+  $('start').inert = $('options').inert = false;
+  pollDriver = null;
   set('scrim', false);
   $('panel').className = '';
   $('panel').replaceChildren();
   closePanel = null;
 }
 function modal(title, html, back = null) {
+  $('start').inert = $('options').inert = true;
+  pollDriver = null;
   $('panel').className = '';
   closePanel = back;
   set('scrim', true);
@@ -310,18 +316,53 @@ function chooseTrack(back, go = false, online = false) {
   }
 }
 $('tracks').onclick = () => chooseTrack(hidePanel);
+const seats = [character(get('driver')), character(get('driver2') || 'steve')];
+function driverRow(seat = 0, label) {
+  return `<button class="ticket strip" id="seat${seat}">${driverTicket(seats[seat], label)}</button>`;
+}
+function selectDriver(seat, back, current = seats[seat], inRoom = false) {
+  const leave = () => {
+    back();
+    $(back === hidePanel ? 'driverSelect' : 'seat' + seat)?.focus({ preventScroll: true });
+  };
+  const save = (c) => {
+    seats[seat] = c;
+    remember(seat === 0 ? 'driver' : 'driver2', c.id);
+    if (seat === 0) $('driverSelect').innerHTML = driverTicket(c);
+    if (inRoom) tell({ type: 'driver', driver: c.id });
+    leave();
+  };
+  modal(
+    back === splitMenu ? 'P' + (seat + 1) + ' • Select a character' : 'Select a character',
+    selector,
+    leave,
+  );
+  $('panel').className = 'petroom picker';
+  try {
+    showroom ??= new Showroom();
+    pollDriver = selectCharacter($('panel'), showroom, current, seat, save, leave);
+  } catch (e) {
+    previewError(e, leave);
+  }
+}
+$('driverSelect').innerHTML = driverTicket(seats[0]);
+$('driverSelect').onclick = () => selectDriver(0, hidePanel);
 function splitMenu() {
   modal(
     'Split screen',
     trackRow(selected) +
-      '<p>Two raccoons, one keyboard. Four bots will happily make things worse.</p>' +
+      '<div class="seats">' +
+      driverRow(0, 'Player 1') +
+      driverRow(1, 'Player 2') +
+      '</div>' +
       keyguide +
-      '<p>Both carts accelerate automatically. Hold drift through a turn, then release for a boost. Honk if a goose lands on you.</p><p>One connected gamepad drives P2. Two gamepads drive both carts.</p><div class="stack">' +
+      '<p>Auto-accelerate is on. Release a drift to boost.</p><p>One gamepad drives P2. Two drive both carts.</p><div class="stack">' +
       btn('go', 'Race together', 0, 'gold') +
       '</div>',
     hidePanel,
   );
   $('go').onclick = () => local(2);
+  for (const i of [0, 1]) $('seat' + i).onclick = () => selectDriver(i, splitMenu);
   $('chooseTrack').onclick = () => chooseTrack(splitMenu);
 }
 async function ready() {
@@ -372,7 +413,13 @@ async function local(n, gridSize = 6, beside) {
   if (!(await ready())) return;
   begin(
     n === 1 ? [0] : [0, 1],
-    newRace(n === 1 ? ['You'] : ['P1', 'P2'], localSeed(beside), gridSize, selected.id),
+    newRace(
+      n === 1 ? ['You'] : ['P1', 'P2'],
+      localSeed(beside),
+      gridSize,
+      selected.id,
+      seats.map((c) => c.id),
+    ),
   );
 }
 $('solo').onclick = () => local(1);
@@ -397,18 +444,21 @@ function showPets() {
     showroom ??= new Showroom();
     showroom.open($('petDeck'), neighbour);
     $('racePets').onclick = () => {
-      local(1, pets.length + 1, neighbour);
+      local(1, pets.length + Number(!pets.includes(seats[0])), neighbour);
       neighbour = undefined;
     };
     $('racePets').focus({ preventScroll: true });
   } catch (e) {
-    console.error(e);
-    modal(
-      'Pit stop',
-      '<p>The 3D preview needs WebGL 2. Try opening the game with graphics acceleration enabled.</p>',
-      close,
-    );
+    previewError(e, close);
   }
+}
+function previewError(e, close) {
+  console.error(e);
+  modal(
+    'Pit stop',
+    '<p>The 3D preview needs WebGL 2. Try opening the game with graphics acceleration enabled.</p>',
+    close,
+  );
 }
 $('pets').onclick = showPets;
 $('pause').onclick = pause;
@@ -667,7 +717,10 @@ function step(time) {
   requestAnimationFrame(step);
   let elapsed = clamp((time - stamp) / 1000, 0, 0.23);
   stamp = time;
-  if (mode === 'menu' && showroom?.canvas.isConnected) showroom.draw(time / 1000, elapsed);
+  if (showroom?.canvas.isConnected) {
+    showroom.draw(time / 1000, elapsed);
+    pollDriver?.();
+  }
   if (mode === 'replay') {
     let best = replay.best;
     playhead += elapsed * 0.5;
@@ -1041,11 +1094,12 @@ function showLobby() {
     <label>${online ? 'Send this invite to your crew' : lobby.lan ? 'Invite friends on the same Wi-Fi' : 'Local test • Open in another window'}<input aria-label="Invite address" readonly id="invite" value="${esc(link)}"></label>
     <button class="mini" id="copy">Copy link</button></div>
     ${trackRow(course(lobby.track), host)}
+    ${driverRow()}
     <div class="eyebrow">${lobby.players.length} of 12 racers</div>
     <div class="roster">${lobby.players
       .map(
         (p, i) =>
-          `<div>${dot(i)}<b>${esc(p.name)}</b>${p.id === lobby.id ? ' (you)' : ''}${p.voice ? micIcon : ''}${p.id === lobby.host ? '<strong>★ Host</strong>' : ''}</div>`,
+          `<div>${dot(i)}<b>${esc(p.name)}<small>${character(p.driver).name}</small></b>${p.id === lobby.id ? ' (you)' : ''}${p.voice ? micIcon : ''}${p.id === lobby.host ? '<strong>★ Host</strong>' : ''}</div>`,
       )
       .join('')}
     </div>
@@ -1064,6 +1118,7 @@ function showLobby() {
     leave: home,
     toResults: results,
     chooseTrack: () => chooseTrack(showLobby, false, true),
+    seat0: () => selectDriver(0, showLobby, seats[0], true),
     startNet: () => tell({ type: 'start' }),
     copy: async () => {
       $('invite').select();
@@ -1117,6 +1172,7 @@ function party(code = '') {
       '"></label><label>Room code<input maxlength="4" autocomplete="off" id="code" style="text-transform:uppercase" placeholder="ABCD" value="' +
       esc(code) +
       '"></label></div>' +
+      driverRow() +
       `<label class="proxChoice">
         ${micIcon}
         <span><b>Proximity chat</b><small id="voiceHint"></small></span>
@@ -1127,6 +1183,15 @@ function party(code = '') {
       '</div><p id="error" role="alert"></p>',
     home,
   );
+  $('seat0').onclick = () => {
+    const name = $('name').value;
+    const roomCode = $('code').value;
+    selectDriver(0, () => {
+      party(code);
+      $('name').value = name;
+      $('code').value = roomCode;
+    });
+  };
   const choice = $('voiceDefault');
   choice.disabled = !voice.supported;
   choice.checked = voice.supported && voiceWanted;
@@ -1161,7 +1226,7 @@ async function connect(type) {
   }
   if ($('create').disabled) return;
   const form = $('create');
-  form.disabled = $('join').disabled = true;
+  form.disabled = $('join').disabled = $('seat0').disabled = true;
   remember('name', name);
   disconnect();
   activated();
@@ -1182,7 +1247,8 @@ async function connect(type) {
       return;
     }
     ws.binaryType = 'arraybuffer';
-    ws.onopen = () => tell({ type, name, code, track: selected.id, version: 2 });
+    ws.onopen = () =>
+      tell({ type, name, code, track: selected.id, driver: seats[0].id, version: 2 });
     ws.onclose = () => failure('Lost connection. Check the room host and rejoin after the race.');
     ws.onerror = () =>
       failure(
@@ -1200,7 +1266,7 @@ async function connect(type) {
         // Wait for a successful entry. Roster updates and rematches never retry.
         const firstEntry = !lobby;
         lobby = m;
-        if (pickingForRoom && lobby.host === lobby.id) return;
+        if (pollDriver || (pickingForRoom && lobby.host === lobby.id)) return;
         if (
           (mode === 'race' || mode === 'replay' || mode === 'results') &&
           m.phase === 'results' &&
@@ -1239,7 +1305,7 @@ async function connect(type) {
         }
         if ($('error')) $('error').textContent = m.message;
         if ($('create')) {
-          $('create').disabled = $('join').disabled = false;
+          $('create').disabled = $('join').disabled = $('seat0').disabled = false;
           disconnect();
         }
       }
@@ -1248,5 +1314,7 @@ async function connect(type) {
 }
 $('party').onclick = () => party();
 if (location.hash === '#pet-drivers' || neighbour) showPets();
+const featured = characters.find((c) => location.hash === '#driver-' + c.id);
+if (featured || location.hash === '#characters') selectDriver(0, hidePanel, featured);
 if (/^#[A-Za-z0-9]{4}$/.test(location.hash)) party(location.hash.slice(1));
 requestAnimationFrame(step);
