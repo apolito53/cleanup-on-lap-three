@@ -505,7 +505,8 @@ export class HUD {
           t < 0 ? white : gold,
           13,
         );
-        if (t < 0)
+        // Let the camera pass under the Club 53 lettering before the title appears.
+        if (t < 0 && (g.track !== 'warehouse' || t >= -1.4))
           sign(
             c,
             w / 2,
