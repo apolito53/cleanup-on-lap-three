@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { characters } from './src/rivals.js';
+import { columns, rows } from './src/characters.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const server = spawn(process.execPath, [fileURLToPath(new URL('./serve.cjs', import.meta.url))], {
   env: { ...process.env, PORT: '0', PUBLIC_ORIGIN: '', BIND_ADDRESS: '127.0.0.1' },
@@ -43,16 +45,52 @@ try {
   }
   const host = await player(base + '#characters');
   const grid = host.locator('[data-driver]');
-  assert.equal(await grid.count(), 15);
-  assert.deepEqual((await grid.allTextContents()).slice(0, 2), ['Bob', 'Steve']);
+  const names = await grid.allTextContents();
+  assert.deepEqual(
+    names,
+    characters.map((c) => c.name),
+  );
+  assert.deepEqual(names.slice(0, 2), ['Bob', 'Steve']);
+  await host.keyboard.press('ArrowUp');
+  await host.keyboard.press('ArrowLeft');
+  assert.equal(await host.textContent('.spotlight strong'), characters.at(-1).name);
+  await host.keyboard.press('ArrowRight');
+  await host.keyboard.press('ArrowDown');
+  assert.equal(await host.textContent('.spotlight strong'), 'Bob');
+  for (const [width, height] of [
+    [375, 667],
+    [1366, 768],
+    [844, 480],
+  ]) {
+    await host.setViewportSize({ width, height });
+    const layout = await host.evaluate(() => {
+      const panel = document.querySelector('#panel');
+      const face = document.querySelector('.portraits .face');
+      const cells = [...document.querySelectorAll('[data-driver]')];
+      return {
+        fits: panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
+        columns: new Set(cells.map((c) => c.offsetLeft)).size,
+        rows: new Set(cells.map((c) => c.offsetTop)).size,
+        sheet: face.style.backgroundSize,
+      };
+    });
+    assert.deepEqual(layout, {
+      fits: true,
+      columns,
+      rows,
+      sheet: `${columns * 100}% ${rows * 100}%`,
+    });
+  }
   await host.keyboard.press('ArrowRight');
   await host.keyboard.press('Enter');
   assert.equal(await host.textContent('#driverSelect strong'), 'Steve');
   await host.click('#split');
   await host.click('#seat1');
   await host.keyboard.press('End');
+  assert.equal(await host.textContent('.spotlight strong'), characters.at(-1).name);
+  await host.click('[data-driver="leena"]');
   await host.click('#pick');
-  assert.deepEqual(await host.locator('.seats strong').allTextContents(), ['Steve', 'Beavis']);
+  assert.deepEqual(await host.locator('.seats strong').allTextContents(), ['Steve', 'Leena']);
   await host.click('#dismiss');
   await host.click('#driverSelect');
   await host.click('[data-driver="gravy"]');
@@ -69,7 +107,7 @@ try {
   await guest.uncheck('#voiceDefault');
   await guest.fill('#name', 'Guest');
   await guest.click('#seat0');
-  await guest.click('[data-driver="buddy"]');
+  await guest.click('[data-driver="olive"]');
   await guest.click('#pick');
   assert.equal(await guest.inputValue('#name'), 'Guest');
   assert.equal(await guest.inputValue('#code'), code);
@@ -83,7 +121,7 @@ try {
   await host.click('#pick');
   for (const p of [guest, host]) {
     await p.waitForFunction(() => document.querySelector('.roster small')?.textContent === 'Mira');
-    assert.deepEqual(await p.locator('.roster small').allTextContents(), ['Mira', 'Buddy']);
+    assert.deepEqual(await p.locator('.roster small').allTextContents(), ['Mira', 'Olive']);
   }
   await guest.click('#seat0');
   await host.click('#startNet');

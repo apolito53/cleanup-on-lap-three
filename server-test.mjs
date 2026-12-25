@@ -287,13 +287,13 @@ try {
   console.log(
     'HTTP, origin guard, room ownership, names, two-client start, inputs, shared state, late-join rejection and bot handoff passed.',
   );
-  c.ask('create', { name: 'Third', driver: 'steve' });
+  c.ask('create', { name: 'Third', driver: 'olive' });
   const alt = await waitFor(c, (m) => m.type === 'lobby');
   const others = [];
   for (let i = 0; i < 11; i++) {
     const p = await open(i !== 10);
     others.push(p);
-    p.ask('join', { code: alt.code });
+    p.ask('join', { code: alt.code, driver: i === 10 ? 'leena' : undefined });
     await waitFor(p, (m) => m.type === 'lobby' && m.players.length === i + 2);
   }
   const spare = await open();
@@ -303,6 +303,8 @@ try {
   const pack = await waitFor(others[10], (m) => m.type === 'state');
   assert.equal(pack.q.rs.length, 12);
   assert.ok(pack.q.rs.every((r) => !r.bot));
+  assert.equal(pack.q.rs[0].driver, 'olive');
+  assert.equal(pack.q.rs[11].driver, 'leena');
   const spectator = others.pop();
   if (!process.argv.includes('--quick') || process.argv.includes('--bandwidth')) {
     const racers = [c, ...others, spectator];
@@ -372,7 +374,8 @@ try {
     const { best, events } = c.highlight;
     assert.ok(best.frames.length > 2 && best.frames.length < 75);
     assert.ok(best.frames.some((q) => q.t === best.at));
-    assert.ok(best.frames.every((q) => q.rs[0].driver === 'steve'));
+    assert.ok(best.frames.every((q) => q.rs[0].driver === 'olive'));
+    assert.ok(best.frames.every((q) => q.rs[11].driver === 'leena'));
     assert.ok(events.every((e) => e.t >= best.frames[0].t - 1.5 && e.t <= best.frames.at(-1).t));
     spectator.ask('replay');
     await waitFor(spectator, (m) => m.type === 'error');

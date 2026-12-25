@@ -8,7 +8,7 @@ Open [Cleanup on Lap Three](https://cleanup-on-lap-three.vercel.app/), choose **
 
 ## Select a character
 
-Choose **Select a character** on the title screen. Bob the raccoon and Steve the opossum lead the grid, followed by the 13 pets. Pick a portrait, drag the large preview to turn it, or tap the preview to see the full cart. Confirm with **Play as**. Arrow keys move around the grid and Enter confirms. On a gamepad use the D-pad or left stick, A to confirm and B to cancel.
+Choose **Select a character** on the title screen. Bob the raccoon and Steve the opossum lead the grid, followed by the 15 pets. Pick a portrait, drag the large preview to turn it, or tap the preview to see the full cart. Confirm with **Play as**. Arrow keys move around the grid and Enter confirms. On a gamepad use the D-pad or left stick, A to confirm and B to cancel.
 
 Quick race uses your saved choice. **Split screen** remembers two drivers independently. Friends can pick the same character and keep their own cart colours. In **Race room**, choose before joining or switch in the lobby between races. A character changes your appearance and leaves handling and speed alone.
 
@@ -26,7 +26,7 @@ In multiplayer the host selects a track in the lobby. Between races, choose **Ro
 
 ## Meet the pets
 
-Choose **Pets** from the title screen. Page through the portraits with the chevrons to meet Gravy, Brisket, Maxwell, Remi, Moose, Mira, Mr. Pepper, Gaara, Theo, Milo, Buddy, Potato and Beavis. Drag a portrait or use the arrow keys to turn the cart. Tap or press Enter to switch views. **Race the pets** puts all thirteen pets on your selected track. If you choose a pet, you drive that cart yourself. Bob and Steve get an extra seat. Restarts and rematches keep the field size. Open the game with a pet link such as `#pet-buddy`, `#pet-potato` or `#pet-beavis` to start in the gallery with that pet beside you for your first pet race. Online rooms still support up to 12 racers.
+Choose **Pets** from the title screen. Page through the portraits with the chevrons to meet Gravy, Brisket, Maxwell, Remi, Moose, Mira, Mr. Pepper, Gaara, Theo, Milo, Buddy, Potato, Beavis, Leena and Olive. Drag a portrait or use the arrow keys to turn the cart. Tap or press Enter to switch views. **Race the pets** puts all fifteen pets on your selected track. If you choose a pet, you drive that cart yourself. Bob and Steve get an extra seat. Restarts and rematches keep the field size. Open the game with a pet link such as `#pet-buddy`, `#pet-leena` or `#pet-olive` to start in the gallery with that pet beside you for your first pet race. Online rooms still support up to 12 racers.
 
 The pets drive the first available bot carts in every mode. They use the usual bot decisions and share the same rules for grabs, items and collisions. The race host picks the lineup once, so everyone sees the same drivers through the finish and replay. The race seed rotates the starting order. Regular solo, split-screen and room races keep their usual grid size. Bots skip any pet a player has already picked. A full human grid stays human.
 
