@@ -14,6 +14,17 @@ Quick race uses your saved choice. **Split screen** remembers two drivers indepe
 
 Open `#characters` to start on the grid, or `#driver-steve` to preview a specific character without changing your saved pick.
 
+## Garage
+
+Choose **Garage** on the title screen, or **Customize** from a character preview, a split-screen seat or a room lobby. Start with one of 18 staff picks, hit **Shuffle**, or build a look piece by piece. All 184 parts are available immediately for every driver.
+
+- **Cart** has baskets, wheels, paint, spoilers and cargo. **Driver** has hats, outfits, face accessories and back pieces. Select a part again to remove it. Drag to turn the model or tap to zoom.
+- **Save & equip** remembers your driver and their look on this device. Each split-screen seat has a separate wardrobe. Closing the garage discards uncommitted edits. **Undo** works after a shuffle or reset.
+- The heart pins up to nine favorite combinations per seat. Apply them to any driver from **Looks → Favorites**. Tap the camera to download a 1200 × 1200 racing card. The link button on the hosted game copies a look that friends can preview without changing their own saved choices. Open `#garage` to go straight to the garage.
+- In the character grid press **X** to customize. In the garage use arrow keys and Enter, the brackets to change categories and Page Up or Page Down to flip pages. Escape goes back. On a gamepad use the D-pad or left stick, A to try, B to cancel, X to shuffle, Y to favorite, bumpers to browse, triggers to change driver, Back to undo and Start to save.
+
+Cosmetics have no effect on speed, steering or collisions. The goose borrows your basket or hat slot until it moves on. Room hosts send validated item IDs once at race start. Older clients and hosts can still race with the original appearances.
+
 ## Pick a track
 
 Choose **Change track** on the title screen, then hit **Quick race** or **Split screen**. Your browser remembers the local pick. Use **Change track** on a local receipt to start a race on another course.
@@ -28,6 +39,8 @@ In multiplayer the host selects a track in the lobby. Between races, choose **Ro
 ## Meet the pets
 
 Choose **Pets** from the title screen. Page through the portraits with the chevrons to meet Gravy, Brisket, Maxwell, Remi, Moose, Mira, Mr. Pepper, Gaara, Theo, Milo, Buddy, Potato, Beavis, Leena and Olive. Drag a portrait or use the arrow keys to turn the cart. Tap or press Enter to switch views. **Race the pets** puts all fifteen pets on your selected track. If you choose a pet, you drive that cart yourself. Bob and Steve get an extra seat. Restarts and rematches keep the field size. Open the game with a pet link such as `#pet-buddy`, `#pet-leena` or `#pet-olive` to start in the gallery with that pet beside you for your first pet race. Online rooms still support up to 12 racers.
+
+Turn on **Costume party** in the gallery to preview the pets in their staff picks. **Race the pets** then dresses every computer-controlled pet while you race in your own outfit. This setting leaves ordinary races and online rooms alone.
 
 The pets drive the first available bot carts in every mode. They use the usual bot decisions and share the same rules for grabs, items and collisions. The race host picks the lineup once, so everyone sees the same drivers through the finish and replay. The race seed rotates the starting order. Regular races start with at least six carts on the original tracks and twelve at Club 53. Bots skip any pet a player has already picked. A full human grid stays human.
 
@@ -115,6 +128,8 @@ node server-test.mjs
 node friends-test.mjs
 node hosted-test.mjs
 ```
+
+After building, run `node garage-test.mjs` with Playwright and Chromium to check touch, keyboard, gamepad, saved looks, racing cards, shared previews, separate seats and costume party mode. When adding or reordering parts or changing their models, run `node goods.mjs` with Playwright, Chromium and sharp to regenerate the transparent thumbnail sheet, then rebuild. Normal builds use the checked-in sheet.
 
 After building, run `node mobile-test.mjs` with Playwright and Chromium to check both touch steering modes. The test compares controls on an emulated phone with the inputs and turn strength observed by a second racer in a local room.
 

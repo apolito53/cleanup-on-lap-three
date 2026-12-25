@@ -2,6 +2,7 @@
 import { course, courses, L, patrols } from './courses.js';
 import { bulkLanes } from './warehouse-route.js';
 import { character, petSlots } from './rivals.js';
+import { cleanLook } from './looks.js';
 export { L };
 export const { at, signs, obstacles } = course();
 export const gates = obstacles.filter((o) => o.type === 'gift' && o.x === -6).map((o) => o.s);
@@ -86,7 +87,21 @@ export function warehouseSlot(id) {
     col = id % startingLanes.length;
   return { x: startingLanes[col], s: -row * 4.5 - (2 - floor(col / 2)) * 1.2 };
 }
-export function newRace(names = ['You'], seed = 31415, n, track = 'market', choices = []) {
+// A race owns its equipment for its entire lifetime, including the replay.
+// Shallow snapshots can safely share these immutable, validated IDs.
+export function raceLook(value) {
+  if (!value) return;
+  const look = cleanLook(value);
+  if (Object.keys(look).length) return Object.freeze(look);
+}
+export function newRace(
+  names = ['You'],
+  seed = 31415,
+  n,
+  track = 'market',
+  choices = [],
+  looks = [],
+) {
   const road = course(track);
   n ??= max(road.grid, names.length);
   const rnd = rng(seed),
@@ -96,6 +111,7 @@ export function newRace(names = ['You'], seed = 31415, n, track = 'market', choi
   const taken = new Set(names.map((name) => name.toLowerCase()));
   for (let id = 0; id < n; id++) {
     const human = id < names.length,
+      look = human && raceLook(looks[id]),
       slot = id - names.length,
       pet = rivals[slot],
       row = floor(id / 4),
@@ -111,6 +127,7 @@ export function newRace(names = ['You'], seed = 31415, n, track = 'market', choi
       id,
       name,
       ...(human ? { driver: drivers[id] } : pet && { pet: pet.id }),
+      ...(look && { look }),
       bot: !human,
       ...(road.id === 'warehouse'
         ? warehouseSlot(id)

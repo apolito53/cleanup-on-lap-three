@@ -26,10 +26,20 @@ export const selector = `<div class="lineup">
   <div class="spotlight" id="petDeck"><button class="portrait" aria-pressed="false"><span class="ordinal"></span><strong aria-live="polite"></strong></button></div>
   </div>
   <footer><span class="guide">Drag to turn &nbsp;•&nbsp; Tap preview to zoom</span>
+  <button class="action blue" id="customize"><span>Customize</span></button>
   <button class="action gold" id="pick"><span></span></button></footer>`;
 
 // Keep previewing separate from committing. Escape leaves both seats intact.
-export function selectCharacter(panel, showroom, current, seat, confirm, cancel) {
+export function selectCharacter(
+  panel,
+  showroom,
+  current,
+  seat,
+  confirm,
+  cancel,
+  customize,
+  savedLook,
+) {
   const deck = panel.querySelector('.spotlight');
   const grid = panel.querySelector('.portraits');
   const cards = [...grid.children];
@@ -48,7 +58,7 @@ export function selectCharacter(panel, showroom, current, seat, confirm, cancel)
     cards[i].focus({ preventScroll: true });
     deck.querySelector('.ordinal').textContent = String(i + 1).padStart(2, '0');
     pick.firstElementChild.textContent = 'Play as ' + c.name;
-    showroom.preview(deck, c, seat);
+    showroom.preview(deck, c, seat, savedLook?.(c, seat));
   };
   const move = (dx, dy) => {
     // Wrap within the occupied cells of this row or column, even on a partial last row.
@@ -62,6 +72,8 @@ export function selectCharacter(panel, showroom, current, seat, confirm, cancel)
     card.onclick = () => show(i);
     card.ondblclick = () => pick.click();
   });
+  const edit = () => customize(characters[index]);
+  panel.querySelector('#customize').onclick = edit;
   pick.onclick = () => confirm(characters[index]);
   const directions = {
     ArrowRight: [1, 0],
@@ -72,6 +84,7 @@ export function selectCharacter(panel, showroom, current, seat, confirm, cancel)
   grid.onkeydown = (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (Object.hasOwn(directions, e.key)) move(...directions[e.key]);
+    else if (e.code === 'KeyX') edit();
     else if (e.key === 'Home') show(0);
     else if (e.key === 'End') show(cards.length - 1);
     else if (e.key === 'Enter' || e.key === ' ') {
@@ -81,7 +94,8 @@ export function selectCharacter(panel, showroom, current, seat, confirm, cancel)
   };
   show(characters.indexOf(current));
 
-  let previous = null;
+  let previous = null,
+    hinted = false;
   return () => {
     let pads;
     try {
@@ -93,13 +107,18 @@ export function selectCharacter(panel, showroom, current, seat, confirm, cancel)
     const pad = Array.from(pads).filter(Boolean);
     const p = pad[seat] ?? pad[0];
     if (!p) return;
+    if (!hinted) {
+      panel.querySelector('#customize span').textContent = 'X • Customize';
+      hinted = true;
+    }
     const down = (i) => p.buttons[i]?.pressed;
     const dx = down(14) || p.axes[0] < -0.55 ? -1 : down(15) || p.axes[0] > 0.55 ? 1 : 0;
     const dy = down(12) || p.axes[1] < -0.55 ? -1 : down(13) || p.axes[1] > 0.55 ? 1 : 0;
-    const action = down(1) ? 'back' : down(0) ? 'pick' : dx || dy * 2;
+    const action = down(1) ? 'back' : down(0) ? 'pick' : down(2) ? 'customize' : dx || dy * 2;
     if (previous === 0 && action) {
       if (action === 'back') cancel();
       else if (action === 'pick') pick.click();
+      else if (action === 'customize') edit();
       else move(dx, dx ? 0 : dy);
     }
     previous = action;
