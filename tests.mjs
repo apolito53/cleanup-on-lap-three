@@ -438,14 +438,14 @@ check('the only finisher can win a trophy and immediately lose it to HR', () => 
 });
 
 check('each route closes and fits the minimap, including the starting grid', () => {
-  assert.equal(new Set(courses.map((c) => c.id)).size, 3);
+  assert.equal(new Set(courses.map((c) => c.id)).size, 4);
   for (const road of courses) {
-    assert.deepEqual(road.at(-3.25), road.at(L - 3.25));
+    assert.deepEqual(road.at(-3.25), road.at(road.length - 3.25));
     assert.equal(road.obstacles.length, new Set(road.obstacles.map((o) => o.id)).size);
-    for (let i = 0; i < L; i++) {
+    for (let i = 0; i < road.length; i++) {
       const a = road.at(i);
-      assert.ok(Math.abs(a.k) * edge < 0.8);
-      for (const x of [-edge, edge])
+      assert.ok(Math.abs(a.k) * road.edge < 0.8);
+      for (const x of [-road.edge, road.edge])
         assert.ok(road.project(road.at(i, x)).every((v) => v >= 0 && v <= 1));
     }
   }
@@ -484,14 +484,14 @@ check('a duck launches a cart into a scoring flip, a timely honk diverts a pengu
   assert.equal(scare.rs[0].damage, 0);
 });
 
-check('three concurrent courses finish independently with route-aware snapshots', () => {
-  const games = courses.map((c) => newRace(filed(2), 117, 6, c.id));
-  for (let step = 0; step < 60 * 117 && games.some((g) => !g.end); step++) {
+check('concurrent courses finish independently with route-aware snapshots', () => {
+  const games = courses.map((c) => newRace(filed(2), 117, c.grid, c.id));
+  for (let step = 0; step < 60 * 250 && games.some((g) => !g.end); step++) {
     for (const game of games) advance(game);
   }
   games.forEach((g, i) => {
     assert.equal(snapshot(g).track, courses[i].id);
-    assert.ok(g.end && g.end < 110 && g.rs[0].done && g.rs[1].done);
+    assert.ok(g.end && g.end < (g.track === 'warehouse' ? 240 : 110) && g.rs[0].done && g.rs[1].done);
     assert.ok(g.rs.every((r) => Number.isFinite(r.s + r.x + r.v)));
   });
 });
@@ -635,7 +635,7 @@ check('the full pet field races on every course and keeps its identities through
     assert.equal(g.rs.length, roster.size + 1);
     assert.equal(g.rs[0].bot, false);
     assert.ok(g.rs.slice(1).every((r) => r.bot));
-    for (let i = 0; i < 60 * 130 && !g.end; i++) advance(g);
+    for (let i = 0; i < 60 * (road.id === 'warehouse' ? 260 : 130) && !g.end; i++) advance(g);
     assert.ok(g.end && g.rs[0].done);
     const rivals = snapshot(g).rs.slice(1);
     assert.deepEqual(new Set(rivals.map((r) => r.pet)), roster);

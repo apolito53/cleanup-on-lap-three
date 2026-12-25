@@ -1,6 +1,7 @@
 // "Aisle Be Right Back" — original score and procedural Foley. No sample loads.
 // The scanner's two-note jump reappears in the electric piano and finish sting.
-import { L, diff } from './race.js';
+import { diff } from './race.js';
+import { course } from './courses.js';
 
 const mtof = (key) => 440 * 2 ** ((key - 69) / 12);
 const clamp = (n) => Math.max(0, Math.min(1, n));
@@ -599,6 +600,7 @@ export class Sound {
     )
       return;
     const now = this.ac.currentTime,
+      { length } = course(g.track),
       local = ids.map((id) => g.rs[id]).filter(Boolean);
     if (!local.length) return;
     if (this.mode === 'race') {
@@ -611,7 +613,7 @@ export class Sound {
       }
       this.lastT = g.t;
       this.go = g.t >= 0;
-      if (local.some((r) => r.s >= 2 * L)) this.fast = true;
+      if (local.some((r) => r.s >= 2 * length)) this.fast = true;
       if (this.go && now >= this.roll) {
         const speed = Math.max(...local.map((r) => r.v)),
           v = clamp(speed / 36);
@@ -634,7 +636,7 @@ export class Sound {
     let far = 0;
     for (const e of events) {
       const direct = ids.includes(e.id) || ids.includes(e.to);
-      const distance = Math.min(...local.map((r) => Math.hypot(diff(e.s - r.s), e.x - r.x)));
+      const distance = Math.min(...local.map((r) => Math.hypot(diff(e.s - r.s, length), e.x - r.x)));
       if (
         !direct &&
         (distance > 15 ||

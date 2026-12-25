@@ -10,12 +10,12 @@ For a temporary link that works over the internet, see the `--friends` instructi
 2. Extract the game folder. Keep **serve.cjs** beside **Cleanup-on-Lap-Three.html**. In a terminal in that folder, run `node serve.cjs`. The bundled host needs no package install.
 3. On that computer, open the address printed under **On this computer**. Choose **Race room**, enter a name, and create the room.
 4. Give friends the **On your local network** address and four-character code. They open the address in their browser, choose **Race room**, and join with the code. Each browser controls one cart.
-5. The room creator starts the race once at least two people are present. With 2–5 people, bots fill the grid to six. The room seed picks a different pet for each open seat from a roster of eleven. All clients see the same lineup. From six through twelve, everyone on the grid is a player.
+5. The room creator starts the race once at least two people are present. Bots fill the grid to twelve on **Bulk Velocity** and to six on the other courses. All four courses support up to twelve people. The server picks a different pet for each open seat so all clients see the same lineup.
 6. Keep the terminal open through rematches. Press **Ctrl+C** in the terminal to shut down the server and close its rooms.
 
 The address belongs to the server computer. The code picks one race on that server. A friend who opens a downloaded HTML file or uses `localhost` on their own phone will miss your room.
 
-The host can use **Change track** in the lobby. After the finish, open **Room** to change the track before the next start. Everyone keeps the same invite. If a friend still has the old one-track game open, have them refresh and rejoin before switching.
+The host can use **Change track** in the lobby. After the finish, open **Room** to change the track before the next start. Everyone keeps the same invite. If a friend still has an older build without the selected course, have them update or refresh and rejoin before switching.
 
 ## Share the chaos
 
