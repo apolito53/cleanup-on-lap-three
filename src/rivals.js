@@ -13,9 +13,11 @@ export const pets = [
   { id: 'buddy', name: 'Buddy' },
   { id: 'potato', name: 'Potato' },
   { id: 'beavis', name: 'Beavis' },
+  { id: 'leena', name: 'Leena' },
+  { id: 'olive', name: 'Olive' },
 ];
 
-// Order here also sets the order of the five-column character grid.
+// Order here also sets the order of the character grid.
 export const characters = [{ id: 'bob', name: 'Bob' }, { id: 'steve', name: 'Steve' }, ...pets];
 export function character(id) {
   return characters.find((c) => c.id === id) ?? characters[0];

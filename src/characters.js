@@ -2,10 +2,13 @@ import { characters } from './rivals.js';
 
 // One transparent portrait sheet made from the driving rigs. Only the
 // highlighted character needs a live WebGL scene.
-const columns = 5;
+export const columns = Math.ceil(Math.sqrt(characters.length));
+export const rows = Math.ceil(characters.length / columns);
 function face(c) {
   const i = characters.indexOf(c);
-  return `<i class="face" aria-hidden="true" style="background-position:${(i % columns) * 25}% ${Math.floor(i / columns) * 50}%"></i>`;
+  const x = ((i % columns) * 100) / (columns - 1);
+  const y = (Math.floor(i / columns) * 100) / Math.max(1, rows - 1);
+  return `<i class="face" aria-hidden="true" style="background-size:${columns * 100}% ${rows * 100}%;background-position:${x}% ${y}%"></i>`;
 }
 
 export function driverTicket(c, title = 'Select a character') {
@@ -14,7 +17,7 @@ export function driverTicket(c, title = 'Select a character') {
 }
 
 export const selector = `<div class="lineup">
-  <div class="portraits" role="group" aria-label="Characters">${characters
+  <div class="portraits" style="--columns:${columns}" role="group" aria-label="Characters">${characters
     .map(
       (c) =>
         `<button data-driver="${c.id}" aria-pressed="false" tabindex="-1">${face(c)}<strong>${c.name}</strong></button>`,
@@ -48,10 +51,12 @@ export function selectCharacter(panel, showroom, current, seat, confirm, cancel)
     showroom.preview(deck, c, seat);
   };
   const move = (dx, dy) => {
-    const col = ((index % columns) + columns + dx) % columns;
-    const row =
-      (Math.floor(index / columns) + dy + cards.length / columns) % (cards.length / columns);
-    show(row * columns + col);
+    // Wrap within the occupied cells of this row or column, even on a partial last row.
+    const col = index % columns;
+    const row = Math.floor(index / columns);
+    const width = Math.min(columns, cards.length - row * columns);
+    const height = Math.ceil((cards.length - col) / columns);
+    show(((row + dy + height) % height) * columns + ((col + dx + width) % width));
   };
   cards.forEach((card, i) => {
     card.onclick = () => show(i);

@@ -137,6 +137,45 @@ const silver = {
   tilt: 0.028,
   phase: 2.72,
 };
+const pearl = {
+  short: true,
+  coat: 0xb9a699,
+  stripe: 0x514954,
+  bridge: 0xb19883,
+  muzzle: 0xfff4e6,
+  chin: 0xfff8eb,
+  nose: 0x874737,
+  paw: 0x958887,
+  leg: 0xb0a299,
+  ear: 0x998780,
+  innerEar: 0xd99f9c,
+  earAngle: 0.442,
+  iris: 0x789abc,
+  rim: 0x364056,
+  pupil: 0.668,
+  tilt: -0.088,
+  phase: 0.16,
+};
+
+const piebald = {
+  short: true,
+  coat: white,
+  stripe: 0x161623,
+  bridge: 0xfff6ee,
+  muzzle: white,
+  chin: white,
+  nose: 0xf17088,
+  paw: white,
+  leg: 0x1b1a24,
+  ear: white,
+  innerEar: 0xffbac4,
+  earAngle: 0.204,
+  iris: 0xc5db83,
+  rim: 0x707d3e,
+  pupil: 0.323,
+  tilt: 0.014,
+  phase: 1.24,
+};
 
 // The same off-centre streak crosses three separate surfaces, in head coordinates.
 function blaze(x, y) {
@@ -275,7 +314,7 @@ function longhairFace(g, p) {
 }
 
 function eye(pivot, k, p) {
-  const round = p === sable || (p.short && p !== slate);
+  const round = p === sable || (p.short && p !== slate && p !== pearl);
   const g = group(
     pivot,
     k * (p === tux ? 0.225 : 0.212),
@@ -283,7 +322,7 @@ function eye(pivot, k, p) {
     p.short ? 0.412 : 0.435,
   );
   g.rotation.set(0, k * 0.368, k * (round ? 0.079 : 0.196), 'YXZ');
-  const height = p === marmalade || p === slate ? 0.109 : 0.135;
+  const height = p === marmalade || p === slate ? 0.109 : p === pearl ? 0.124 : 0.135;
   const lid = (x, y) =>
     y * (y < 0 ? 0.925 : p === tux ? 0.702 : 0.86) * (1 - (round ? 0.055 : 0.235) * x * x);
   sculpt(
@@ -307,9 +346,10 @@ function eye(pivot, k, p) {
     [0.149, height, 0.082],
     (v) => {
       v.x *=
-        (p.pupil ?? (p === sable ? 0.456 : p === tux ? 0.277 : 0.22)) * (1 - 0.384 * v.y * v.y);
+        (p.pupil ?? (p === sable ? 0.456 : p === tux ? 0.277 : 0.22)) *
+        (1 - (p === pearl ? 0.031 : 0.384) * v.y * v.y);
       v.x -= k * 0.058;
-      v.y = v.y * 0.701 + 0.083;
+      v.y = v.y * (p === pearl ? 0.784 : 0.701) + 0.083;
       v.z = Math.sqrt(max(0, 1 - v.x * v.x - v.y * v.y)) + 0.074 * v.z;
       v.y = lid(v.x, v.y);
       return color(0x130f1b);
@@ -326,7 +366,7 @@ function ear(pivot, k, p) {
   const g = group(pivot, k * (p === sable ? 0.328 : 0.342), 0.302, -0.045);
   const short = p.short;
   const high =
-    p === biscuit || p === silver
+    p === biscuit || p === silver || p === pearl || p === piebald
       ? 0.319
       : p === midnight || p === slate
         ? 0.294
@@ -351,7 +391,13 @@ function ear(pivot, k, p) {
         fade(-0.379, 0.93, y),
       );
       if (p.innerEar) skin.lerp(color(p.innerEar), 0.59);
-      return color(p.ear).lerp(skin, hollow);
+      const edge = color(p.ear);
+      if (p === piebald) {
+        // Her right ear is inked from the crown up to a white tip.
+        const height = (k < 0 ? 0.39 : -0.65) + 0.218 * x;
+        edge.lerp(color(p.stripe), 1 - fade(height, height + 0.092, y));
+      }
+      return edge.lerp(skin, hollow);
     },
     32,
   );
@@ -565,11 +611,23 @@ function shorthair(g, coat, p) {
 
 function muzzle(g, p) {
   const dark = p === midnight || p === slate;
+  const tabby = p === silver || p === pearl;
   sculpt(g, [0, -0.024, 0.403], [0.118, 0.197, 0.12], (v) => {
     v.x *= 1 - 0.394 * v.y;
     return color(p.bridge).lerp(color(p.coat), fade(0.1, 0.643, v.y));
   });
-  ball(g, p.chin ?? (dark ? 0x241d2b : 0xffdfba), 0, -0.279, 0.37, 0.178, 0.104, 0.112);
+  if (p === piebald) {
+    sculpt(
+      g,
+      [0, -0.279, 0.37],
+      [0.178, 0.104, 0.112],
+      ({ x, y, z }) => {
+        const spot = Math.hypot((x + 0.065 + 0.068 * y) / 0.289, (y + 0.363) / 0.342);
+        return color(white).lerp(color(p.stripe), (1 - fade(0.76, 1.1, spot)) * fade(0.29, 0.6, z));
+      },
+      42,
+    );
+  } else ball(g, p.chin ?? (dark ? 0x241d2b : 0xffdfba), 0, -0.279, 0.37, 0.178, 0.104, 0.112);
   for (const k of sides) {
     ball(g, p.muzzle, k * 0.115, -0.184, 0.429, 0.147, 0.105, 0.129);
     lock(
@@ -596,7 +654,7 @@ function muzzle(g, p) {
     for (let j = 0; j < 3; j++)
       bead(
         g,
-        p === silver || p === slate ? p.stripe : dark ? black : 0xc7825b,
+        tabby || p === slate ? p.stripe : dark ? black : 0xc7825b,
         k * (0.088 + j * 0.036),
         -0.181 - 0.027 * (j % 2),
         0.556,
@@ -606,14 +664,14 @@ function muzzle(g, p) {
   sculpt(g, [0, -0.118, 0.535], [0.081, 0.062, 0.046], (v) => {
     v.x *= 1 + 0.45 * v.y;
     return color(p.nose).lerp(
-      color(p === slate ? 0x585665 : p === silver ? 0xdf9080 : dark ? 0x433946 : 0xffb1a2),
+      color(p === slate ? 0x585665 : tabby ? 0xdf9080 : dark ? 0x433946 : 0xffb1a2),
       fade(-0.076, 0.82, v.y),
     );
   });
   for (const k of sides)
     bead(
       g,
-      dark ? 0x0c0810 : p === silver ? 0x49252a : 0xa14640,
+      dark ? 0x0c0810 : tabby ? 0x49252a : 0xa14640,
       k * 0.043,
       -0.118,
       0.571,
@@ -622,6 +680,111 @@ function muzzle(g, p) {
       0.007,
     );
 }
+
+// Leena's darker points fade out at the jaw. The two pale brows open
+// into narrow, swept crescents that follow the slant of her eyes.
+function lynxPoint(g, coat, p) {
+  sculpt(
+    g,
+    [0, 0, 0],
+    [0.512, 0.473, 0.452],
+    (v) => {
+      const { x, y, z } = v,
+        a = abs(x);
+      v.x *= 1 + 0.047 * y - 0.187 * y * y;
+      const front = fade(0.04, 0.69, z);
+      const point = color(p.coat).lerp(color(0x786d6d), fade(-0.72, 0.82, z + 0.2 * y));
+      point.lerp(color(p.chin), fade(0.18, 0.82, -y + 0.37 * z));
+      const dx = a - 0.4,
+        dy = y - 0.127 - 0.226 * dx;
+      const orbit = Math.hypot(dx / 0.31, dy / (dy < 0 ? 0.268 : 0.223));
+      const brow = line(a - 0.165 - 0.209 * y, 0.047, 0.13) * fade(0.72, 0.96, z + 0.05 * y);
+      point.lerp(color(0x605563), front * fade(0.64, 1.19, orbit) * line(dy, 0.16, 0.33));
+      point.lerp(color(cream), 0.89 * front * max(1 - fade(0.85, 1.174, orbit), brow));
+      point.lerp(color(p.bridge), front * line(a, 0.057, 0.164) * line(y, 0.159, 0.37));
+      const fork = line(abs(a - 0.124) - 0.147 + 0.173 * y, 0.018, 0.078);
+      const temple = line(a - 0.232 - 0.253 * y, 0.009, 0.078);
+      const bars = max(temple, fork, line(a, 0.013, 0.058)) * fade(0.24, 0.573, y);
+      const cheek = y + 0.452 - 0.51 * a * a;
+      const sweep = max(line(cheek, 0.014, 0.104), line(cheek + 0.18, 0.008, 0.108));
+      return point.lerp(
+        color(p.stripe),
+        fade(-0.48, 0.45, z) * max(0.88 * bars, 0.325 * sweep * fade(0.38, 0.75, a)),
+      );
+    },
+    88,
+  );
+  muzzle(g, p);
+  sculpt(
+    coat,
+    [0, 0.227, -0.048],
+    [0.419, 0.536, 0.381],
+    (v) => {
+      v.x *= 1 - 0.148 * v.y;
+      return color(0x938482)
+        .lerp(color(0xe4d0b7), fade(-0.96, 0.46, -v.z))
+        .lerp(color(p.chin), fade(0.33, 0.84, -v.z + v.y * 0.192));
+    },
+    40,
+  );
+}
+
+// Olive's black cap sweeps lower over her right temple. The white notch
+// between her ears continues down the nape and separates the saddle spots.
+function patches(g, coat, p) {
+  sculpt(
+    g,
+    [0, 0, 0],
+    [0.499, 0.475, 0.449],
+    (v) => {
+      const { x, y, z } = v;
+      v.x *= 1 + 0.108 * y - 0.218 * y * y;
+      const edge =
+        0.653 + 0.182 * x - 0.443 * x * x + 0.031 * sin(11 * x + z) + 0.023 * cos(26 * x - 4 * y);
+      const cap = fade(edge - 0.052, edge + 0.026, y - 0.562 * Math.min(0, z));
+      const notch = fade(-0.19, 0.29, -z) * line(x + 0.06 + 0.37 * z, 0.092, 0.083);
+      return color(white).lerp(color(p.stripe), cap * (1 - notch) * fade(-0.368, -0.164, y));
+    },
+    92,
+  );
+  muzzle(g, p);
+  sculpt(
+    coat,
+    [0, 0.242, -0.048],
+    [0.378, 0.54, 0.333],
+    (v) => {
+      const { x, y, z } = v;
+      v.x *= 1 - 0.198 * y;
+      const edge = 0.183 + 0.36 * y + 0.075 * cos(9 * y + 4 * x) + 0.045 * sin(12 * x - 3 * y);
+      const saddle = fade(edge - 0.083, edge + 0.054, z);
+      const gap = line(y + 0.323 + 0.16 * x + 0.066 * sin(7 * x), 0.034, 0.1);
+      const spot = 1 - fade(0.21, 0.32, Math.hypot(x + 0.72, y - 0.394));
+      return color(white).lerp(
+        color(p.stripe),
+        max(saddle * (1 - gap), spot * fade(-0.16, 0.28, z)),
+      );
+    },
+    60,
+  );
+}
+
+function blackTail(hip) {
+  const tail = group(hip, 0, 0.034, 0.179);
+  const points = [
+    [0, 0, 0],
+    [-0.341, 0.068, 0.29],
+    [-0.781, 0.323, 0.386],
+    [-0.946, 0.778, 0.329],
+    [-0.918, 1.139, 0.286],
+    [-0.792, 1.215, 0.236],
+    [-0.706, 1.11, 0.192],
+  ];
+  const curve = new T.CatmullRomCurve3(points.map((v) => new T.Vector3(...v)));
+  part(tail, new T.TubeGeometry(curve, 60, 0.08, 12, false), piebald.stripe, 0, 0, 0);
+  ball(tail, piebald.stripe, ...points.at(-1), 0.08);
+  return bake(tail);
+}
+
 // Potato has faint forehead bars and a solid blue-grey coat. Beavis has
 // pale eyeliner, a dark tabby M and a pair of stripes that wrap the cheeks.
 function greyShorthair(g, coat, p) {
@@ -690,24 +853,34 @@ function greyShorthair(g, coat, p) {
 function hookedTail(hip, p) {
   const tabby = p === silver;
   const tail = group(hip, 0, 0.029, 0.177);
-  const points = tabby
-    ? [
-        [0, 0, 0],
-        [0.38, 0.058, 0.32],
-        [0.751, 0.343, 0.36],
-        [0.917, 0.826, 0.353],
-        [0.935, 1.05, 0.32],
-        [0.805, 1.147, 0.31],
-        [0.713, 1.071, 0.3],
-      ]
-    : [
-        [0, 0, 0],
-        [-0.23, -0.104, 0.31],
-        [-0.674, -0.186, 0.409],
-        [-0.923, -0.07, 0.328],
-        [-1.045, 0.251, 0.186],
-        [-0.953, 0.401, 0.132],
-      ];
+  const points =
+    p === pearl
+      ? [
+          [0, 0, 0],
+          [0.217, 0.025, 0.272],
+          [0.667, 0.146, 0.436],
+          [0.932, 0.354, 0.391],
+          [1.037, 0.619, 0.265],
+          [1.101, 0.698, 0.127],
+        ]
+      : tabby
+        ? [
+            [0, 0, 0],
+            [0.38, 0.058, 0.32],
+            [0.751, 0.343, 0.36],
+            [0.917, 0.826, 0.353],
+            [0.935, 1.05, 0.32],
+            [0.805, 1.147, 0.31],
+            [0.713, 1.071, 0.3],
+          ]
+        : [
+            [0, 0, 0],
+            [-0.23, -0.104, 0.31],
+            [-0.674, -0.186, 0.409],
+            [-0.923, -0.07, 0.328],
+            [-1.045, 0.251, 0.186],
+            [-0.953, 0.401, 0.132],
+          ];
   const arc = new T.CatmullRomCurve3(points.map((v) => new T.Vector3(...v)));
   const r = tabby ? 0.084 : 0.094;
   const m = part(tail, new T.TubeGeometry(arc, 62, r, 10, false), p.coat, 0, 0, 0);
@@ -717,11 +890,15 @@ function hookedTail(hip, p) {
     const band = fade(0.39, 0.74, 0.5 + 0.5 * cos(14 * PI * t + 0.38));
     const col = color(p.coat).lerp(
       color(p.stripe),
-      tabby ? max(band * 0.91, fade(0.918, 0.947, t)) : 0.37 * t,
+      p === pearl
+        ? 0.3 * band * (1 - t) + fade(0.025, 0.84, t)
+        : tabby
+          ? max(band * 0.91, fade(0.918, 0.947, t))
+          : 0.37 * t,
     );
     c.setXYZ(i, col.r, col.g, col.b);
   }
-  ball(tail, tabby ? p.stripe : p.coat, ...points.at(-1), r);
+  ball(tail, p === slate ? p.coat : p.stripe, ...points.at(-1), r);
   return bake(tail);
 }
 
@@ -757,9 +934,11 @@ function feline(hip, coat, p) {
     fur = group(pivot);
   pivot.rotation.y = PI;
   const short = p.short;
-  const grey = p === slate || p === silver;
+  const grey = p === slate || p === silver || p === pearl;
   const earAngle = p.earAngle ?? (short ? 0.157 : 0.328);
-  if (grey) greyShorthair(fur, coat, p);
+  if (p === pearl) lynxPoint(fur, coat, p);
+  else if (p === piebald) patches(fur, coat, p);
+  else if (grey) greyShorthair(fur, coat, p);
   else if (short) shorthair(fur, coat, p);
   else {
     ruff(fur, coat, p);
@@ -768,13 +947,22 @@ function feline(hip, coat, p) {
   const eyes = sides.map((k) => eye(pivot, k, p)),
     ears = sides.map((k) => ear(pivot, k, p));
   bake(fur);
-  const tail = grey ? hookedTail(hip, p) : short ? curledTail(hip, p) : brush(hip, p),
+  const tail =
+      p === piebald
+        ? blackTail(hip)
+        : grey
+          ? hookedTail(hip, p)
+          : short
+            ? curledTail(hip, p)
+            : brush(hip, p),
     tag = short ? null : pendant(pivot, p);
   return {
     head,
     fur: p.leg,
-    sleeve: p.leg,
-    paw: p.paw,
+    sleeve: p === piebald ? white : p.leg,
+    forearm: p === piebald ? (k) => (k < 0 ? p.stripe : white) : undefined,
+    paw: p === pearl ? p.chin : p.paw,
+    forepaw: p === pearl ? () => p.paw : undefined,
     cuff: short ? null : p === marmalade ? p.leg : p.stripe,
     animate(t, speed, tilt, lift) {
       const u = t + p.phase;
@@ -782,15 +970,36 @@ function feline(hip, coat, p) {
         p === sable ? 0.186 : p === biscuit ? 0.18 : p === midnight ? 0.088 : 0.147;
       head.rotation.x += 0.063 + 0.091 * tilt;
       head.rotation.z += p.tilt + 0.053 * sin(2.103 * u) + 0.147 * tilt;
-      const blink = clamp((abs(((u + 8) % 4.427) - 2.58) - 0.024) * 10, 0.048, 1);
+      // The lids settle first, then the ears turn out and the chin drifts down.
+      const rest = p === pearl ? (1 - fade(0.04, 0.64, speed)) * (1 - tilt) : 0;
+      const doze = (delay) => rest * fade(0.125, 0.967, cos(1.32 * (u - 3.42 - delay)));
+      const blink =
+        p === pearl
+          ? 1 - 0.57 * doze(0) - 0.39 * fade(0.974, 1, cos(1.32 * (u - 3.548)))
+          : clamp((abs(((u + 8) % 4.427) - 2.58) - 0.024) * 10, 0.048, 1);
+      if (p === pearl) {
+        head.rotation.x += 0.069 - 0.158 * doze(0.175);
+        head.rotation.z += 0.142 * doze(0.26);
+      }
+      if (p === piebald) {
+        // A curious double take, then chin up again.
+        const peek = fade(0.17, 0.91, cos(1.62 * u)) * (1 - 0.71 * speed);
+        head.rotation.z -= 0.306 * peek;
+        head.rotation.x += 0.115 * peek;
+      }
       for (let i = 0; i < 2; i++) {
         eyes[i].scale.y = blink;
         const k = sides[i],
           twitch = max(0, cos(3.05 * u + 0.97 * k)) ** 22;
         ears[i].rotation.z = -k * (earAngle + 0.168 * twitch + 0.118 * speed + 0.11 * lift);
         ears[i].rotation.x = 0.25 * speed + 0.14 * lift;
+        if (p === pearl) {
+          ears[i].rotation.z -= k * (0.73 * doze(0.09 + k * 0.049) + 0.305 * speed);
+          ears[i].rotation.x += 0.37 * speed;
+        }
       }
-      tail.rotation.z = (p === silver ? 0.42 : 1) * (0.212 * sin(3.18 * u) + 0.293 * lift);
+      tail.rotation.z =
+        (p === silver || p === piebald ? 0.42 : 1) * (0.212 * sin(3.18 * u) + 0.293 * lift);
       tail.rotation.y = 0.18 * sin(2.7 * u);
       if (tag) tag.rotation.z = 0.139 * sin(4 * u) + 0.377 * tilt;
     },
@@ -803,3 +1012,5 @@ export const theo = (hip, coat) => feline(hip, coat, midnight);
 export const milo = (hip, coat) => feline(hip, coat, biscuit);
 export const potato = (hip, coat) => feline(hip, coat, slate);
 export const beavis = (hip, coat) => feline(hip, coat, silver);
+export const leena = (hip, coat) => feline(hip, coat, pearl);
+export const olive = (hip, coat) => feline(hip, coat, piebald);

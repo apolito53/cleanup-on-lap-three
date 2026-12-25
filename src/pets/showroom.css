@@ -312,6 +312,16 @@
   --bright: #4ff6ea;
   --halo: #edfffb;
 }
+#petDeck .portrait[data-pet='leena'] {
+  --card: #5946c5;
+  --bright: #ac9aff;
+  --halo: #fff7e4;
+}
+#petDeck .portrait[data-pet='olive'] {
+  --card: #09866f;
+  --bright: #62f5b7;
+  --halo: #fffbc7;
+}
 #petDeck .portrait[data-pet='buddy'] {
   --card: #e47322;
   --bright: #ffda65;

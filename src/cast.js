@@ -28,7 +28,7 @@ import { gravy } from './pets/gravy.js';
 import { brisket } from './pets/brisket.js';
 import { maxwell, remi } from './pets/cats.js';
 import { buddy } from './pets/buddy.js';
-import { moose, pepper, gaara, theo, milo, potato, beavis } from './pets/felines.js';
+import { moose, pepper, gaara, theo, milo, potato, beavis, leena, olive } from './pets/felines.js';
 import { steve } from './steve.js';
 import { mira } from './pets/mira.js';
 export * from './shapes.js';
@@ -47,6 +47,8 @@ const drivers = {
   buddy,
   potato,
   beavis,
+  leena,
+  olive,
   steve,
 };
 // Only the paint depends on the grid slot. Share the baked geometry across
@@ -251,7 +253,7 @@ export function rig(parent, id = 0, pet) {
       shin = cyl(lean, animal?.fur ?? ink, 0, 0, 0, 1, 1);
     let knee = bead(lean, animal?.fur ?? 0x35354a, 0, 0, 0, 0.115),
       upper = cyl(lean, sleeve, 0, 0, 0, 1, 1),
-      arm = cyl(lean, sleeve, 0, 0, 0, 1, 1),
+      arm = cyl(lean, animal?.forearm?.(k) ?? sleeve, 0, 0, 0, 1, 1),
       elbow = ball(lean, sleeve, 0, 0, 0, 0.125),
       hand = group(lean);
     const paw = animal?.forepaw?.(k) ?? animal?.paw ?? rubber;

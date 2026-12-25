@@ -4,6 +4,7 @@ import { pets } from '../rivals.js';
 
 const perPage = 4;
 const pages = Math.ceil(pets.length / perPage);
+const portraitExtent = { mira: 1.08, steve: 0.97, olive: 1.14 };
 // Avoid a single portrait on the last page. Use two there and three on the previous page.
 const starts = Array.from({ length: pages }, (_, i) => i * perPage);
 if (pages > 1 && pets.length % perPage === 1) starts[pages - 1]--;
@@ -112,7 +113,7 @@ export class Showroom {
     this.visible = roster.map((pet, j) => {
       const i = start + j;
       const m = this.model(pet.id, i + 1);
-      m.home = j % 2 ? -0.277 : 0.277;
+      m.home = j % 2 || pet.id === 'olive' ? -0.277 : 0.277;
       const button = document.createElement('button');
       button.className = 'portrait';
       button.dataset.pet = pet.id;
@@ -161,7 +162,7 @@ export class Showroom {
       pose(m.driver, t);
       const angle = m.angle + (reduced ? 0 : 0.143 * Math.sin(t * 1.42));
       const pet = m.driver.pet;
-      const extent = pet === 'mira' ? 1.08 : pet === 'steve' ? 0.97 : 0.883;
+      const extent = portraitExtent[pet] ?? 0.883;
       const size = mix(
         Math.max(pet === 'moose' ? 1.08 : 1, (extent * h) / w),
         Math.max(1.96, (1.69 * h) / w),
@@ -172,8 +173,10 @@ export class Showroom {
       const pitch = mix(0.082, 0.289, m.mix);
       camera.position.set(7 * Math.sin(angle), mid + 7 * pitch, z - 7 * Math.cos(angle));
       camera.lookAt(0, mid, z);
-      camera.left = -w / h;
-      camera.right = w / h;
+      // Leave room for Olive's tail curl on narrow cards. Wide cards and full carts stay centred.
+      const offset = pet === 'olive' ? Math.max(0, 1.39 - (size * w) / h) * Math.cos(angle) : 0;
+      camera.left = -w / h + offset;
+      camera.right = w / h + offset;
       camera.zoom = 1 / size;
       camera.updateProjectionMatrix();
       gpu.render(m.scene, camera);

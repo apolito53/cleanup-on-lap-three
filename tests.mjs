@@ -496,12 +496,16 @@ check('three concurrent courses finish independently with route-aware snapshots'
   });
 });
 
-check('the 15 driver slots work for players, independent of pet opponents', () => {
+check('all driver slots work for players, independent of pet opponents', () => {
   assert.deepEqual(
     characters.map((c) => c.id),
     ['bob', 'steve', ...pets.map((p) => p.id)],
   );
-  assert.equal(new Set(characters.map((c) => c.id)).size, 15);
+  assert.equal(new Set(characters.map((c) => c.id)).size, characters.length);
+  assert.deepEqual(characters.slice(15, 17), [
+    { id: 'leena', name: 'Leena' },
+    { id: 'olive', name: 'Olive' },
+  ]);
   assert.equal(character('__proto__').id, 'bob');
   assert.equal(character(['steve']).id, 'bob');
   for (const { id } of characters) {
@@ -521,7 +525,9 @@ check('the 15 driver slots work for players, independent of pet opponents', () =
     pair.rs.slice(0, 2).map((r) => r.driver),
     ['steve', 'steve'],
   );
-  const grid = newRace(['P1', 'P2'], 12, 6, 'frost', ['beavis', 'gravy']);
+  // Both humans occupy consecutive pet slots across the end of the roster.
+  const choices = [pets.at(-1).id, 'gravy'];
+  const grid = newRace(['P1', 'P2'], pets.length - 1, 6, 'frost', choices);
   assert.deepEqual(
     grid.rs.slice(2).map((r) => r.pet),
     ['brisket', 'maxwell', 'remi', 'moose'],
@@ -535,7 +541,7 @@ check('the 15 driver slots work for players, independent of pet opponents', () =
   for (const q of [snapshot(grid), ...tape.buffer, ...tape.best.frames]) {
     assert.deepEqual(
       q.rs.slice(0, 2).map((r) => r.driver),
-      ['beavis', 'gravy'],
+      choices,
     );
   }
 });
@@ -610,8 +616,8 @@ check(
   },
 );
 
-check('the new gallery links seat either cat beside you and keep the field legible', () => {
-  for (const id of ['potato', 'beavis']) {
+check('every gallery link seats its pet beside you and keeps the field legible', () => {
+  for (const { id } of pets) {
     const { rs } = newRace(['You'], localSeed(id, 0.9), pets.length + 1);
     assert.equal(rs[1].pet, id);
     assert.equal(rs[1].s, rs[0].s);

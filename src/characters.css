@@ -2,7 +2,6 @@
   display: block;
   aspect-ratio: 1;
   background-image: url(data:image/webp;base64,@@PREVIEW_drivers@@);
-  background-size: 500% 300%;
   background-repeat: no-repeat;
 }
 .ticket .face {
@@ -67,7 +66,10 @@
   text-overflow: ellipsis;
 }
 #panel.picker {
-  width: min(1110px, 96vw, 164vh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(1110px, 96vw, 140vh);
+  height: min(93vh, 780px);
   background: radial-gradient(ellipse at 15% 0%, #15539a, #0f2e5a 47%, #091b3e 85%);
   padding: clamp(15px, 2.8vh, 30px) clamp(16px, 2.4vw, 27px) clamp(21px, 3.75vh, 36px);
 }
@@ -78,15 +80,23 @@
 }
 .lineup {
   display: grid;
-  grid-template-columns: 1.63fr 1fr;
+  grid-template-columns: 1.2fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: min(2.1vw, 3vh, 24px);
 }
 .portraits {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
   gap: min(1vw, 1.5vh, 13px);
 }
 .portraits button {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  font-size: min(1.65vw, 2.67vh, 21px);
   padding: 0;
   border-radius: min(1.25vw, 1.9vh, 15px);
   color: #eff8ff;
@@ -97,19 +107,21 @@
   transition: transform 0.12s;
 }
 .portraits .face {
-  width: 100%;
+  /* Reserve the label's line and padding. Keep faces square at any aspect ratio. */
+  width: min(100%, 100cqh - 1.21em);
   border-radius: inherit;
   overflow: hidden;
 }
 .portraits strong {
   display: block;
+  width: 100%;
   margin-top: -0.117em;
   position: relative;
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
   background: #071939;
   padding: 0.13em 0 0.19em;
-  font: italic min(1.65vw, 2.67vh, 21px)/1 Race;
+  font: italic 1em/1 Race;
   letter-spacing: 0.018em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -188,6 +200,7 @@
 @media (max-aspect-ratio: 1/1) {
   #panel.picker {
     width: min(94vw, 60vh, 590px);
+    height: min(93vh, 1030px, 210vw);
     padding: clamp(14px, 2vh, 24px) clamp(12px, 2vw, 18px) clamp(16px, 2.7vh, 24px);
   }
   .picker h2 {
@@ -202,6 +215,7 @@
   }
   .lineup {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
     gap: clamp(13px, 2.35vh, 24px);
   }
   .portraits {
@@ -209,8 +223,6 @@
   }
   .portraits button {
     border-radius: min(2.2vw, 1.4vh);
-  }
-  .portraits strong {
     font-size: min(3.2vw, 2.1vh, 20px);
   }
   #petDeck.spotlight {
@@ -261,9 +273,9 @@
   }
 }
 
-@media (max-aspect-ratio: 1/1) and (min-aspect-ratio: 57/100) and (max-height: 950px) {
+@media (max-aspect-ratio: 1/1) and (min-aspect-ratio: 51/100) {
   #petDeck.spotlight {
-    height: 25vh;
+    height: min(25vh, 273px);
   }
   #panel.picker {
     width: min(94vw, 58vh);
