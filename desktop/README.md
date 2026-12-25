@@ -26,8 +26,11 @@ build normally. Browser-only work needs no Rust or desktop dependencies.
 The Windows job runs for desktop-related pull requests, manual builds and
 desktop tags. Routine web pushes do not package a release. It builds and tests
 the hosted page, makes one installer, installs it on the disposable runner and
-starts a race in the actual app. Manual and tagged builds also simulate two
-complete online races on loopback. No test races are created in production.
+starts a race in the actual app. The runner passes `--smoke-test` to start
+and pause a quick race in WebView2. Only a confirmed pause exits with code
+42. This uses the shipping executable without opening a debug port. Manual
+and tagged builds also simulate two complete online races on loopback.
+No test races are created in production.
 
 ## Build locally on Windows x64
 
