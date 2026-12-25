@@ -1,0 +1,169 @@
+/* Touch steering is a per-device preference, shared by solo and room races. */
+#steering {
+  display: none;
+}
+@media (pointer: coarse) {
+  #options:not(.racing) #steering {
+    display: flex;
+    width: auto;
+    aspect-ratio: auto;
+    gap: 0.3em;
+    padding: 0 0.72em 0 0.48em;
+    border-radius: 2em;
+    text-transform: uppercase;
+    font-family: Race;
+  }
+  #touch.playing {
+    display: flex;
+  }
+}
+.steerChoices {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.steerChoices button {
+  flex: 1;
+  padding: 0.42em 0.2em;
+  font-size: clamp(18px, 5vw, 24px);
+  min-height: 44px;
+}
+.steerChoices button[aria-pressed='true'] {
+  color: var(--ink);
+  background: linear-gradient(#ffe95c, var(--gold));
+  border-color: #ffea97;
+  box-shadow: 0 3px #d87507, 0 5px #071836;
+}
+#steerHint {
+  min-height: 3em;
+}
+@media (max-height: 500px) and (min-width: 530px) {
+  .touchPit .stack {
+    gap: 9px;
+    margin-top: 12px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .touchPit .stack > :only-child,
+  .touchPit .stack > #cont:has(+ #again) {
+    grid-column: 1 / -1;
+  }
+  .touchPit .steerChoices {
+    margin: 3px 0 10px;
+  }
+  .touchPit .steerChoices button {
+    font-size: 20px;
+  }
+}
+#touch {
+  --bottom: max(env(safe-area-inset-bottom), 14px);
+  --left: max(env(safe-area-inset-left), 12px);
+  --right: max(env(safe-area-inset-right), 12px);
+  --height: clamp(49px, 10vmin, 80px);
+  --stick-size: clamp(106px, 32vmin, 158px);
+  pointer-events: none;
+  display: none;
+  align-items: end;
+  justify-content: space-between;
+  padding: 0 var(--right) var(--bottom) var(--left);
+  touch-action: none;
+}
+#touch > div {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+#touch button, #joystick {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#touch button {
+  transform: none;
+  background: #091736ba;
+  border: 2px solid #ffffffce;
+  color: white;
+  text-transform: uppercase;
+  font: 19px/1 Race;
+  border-radius: 20px;
+  height: var(--height);
+  min-width: clamp(53px, 11vmin, 84px);
+  padding: 7px;
+}
+#touch button svg {
+  margin: auto;
+  pointer-events: none;
+}
+#touch button[data-k='32'], #touch button.held {
+  color: #101b37;
+  background: #ffce1f;
+}
+#touch[data-steering-mode='arrows'] [data-k='64'],
+#touch[data-steering-mode='arrows'] [data-k='4'] {
+  position: absolute;
+  bottom: calc(var(--bottom) + var(--height) + 14px);
+}
+#touch[data-steering-mode='arrows'] [data-k='64'] { right: calc(var(--right) + 6px) }
+#touch[data-steering-mode='arrows'] [data-k='4'] { left: calc(var(--left) + 6px) }
+#touch[data-steering-mode='joystick'] .directions button,
+#touch[data-steering-mode='arrows'] #joystick {
+  display: none;
+}
+#touch[data-steering-mode='joystick'] .actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+#touch[data-steering-mode='joystick'] [data-k='64'] {
+  grid-column: 3;
+}
+#joystick {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: var(--stick-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #fffD;
+  background: radial-gradient(circle, #091736b5 29%, #06122cbf 30% 61%, #0e315aba 62%);
+  box-shadow: 0 2px 6px #06112d66, inset 0 0 0 5px #05102770;
+}
+#joystick::before, #joystick::after {
+  content: '';
+  position: absolute;
+  width: 8%;
+  height: 8%;
+  border: solid #fffD;
+  border-width: 0 0 4px 4px;
+  left: 14%;
+  transform: rotate(45deg);
+}
+#joystick::after {
+  left: auto;
+  right: 14%;
+  transform: rotate(225deg);
+}
+#joystick span {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  width: 42%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid #081735;
+  background: linear-gradient(#ffed6c, #ffbf16 80%);
+  box-shadow: inset 0 3px #fffa, inset 0 -4px #e2760a, 0 2px 5px #0006;
+}
+#joystick span::before {
+  content: '';
+  position: absolute;
+  inset: 24% 30% 30%;
+  transform: skew(-12deg);
+  background: repeating-linear-gradient(90deg, #b7680b99 0 19%, transparent 19% 40%);
+}
+#joystick.engaged, #joystick:focus-visible {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 4px #ffcb222d;
+}
+@media (max-aspect-ratio: 4/5), (max-width: 440px) {
+  #touch > div { gap: 4px }
+  #touch button { min-width: 47px; padding: 4px; font-size: 16px }
+}
