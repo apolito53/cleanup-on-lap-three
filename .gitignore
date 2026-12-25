@@ -12,3 +12,9 @@ serve.cjs
 !.env.example
 *.log
 .DS_Store
+
+# Desktop toolchain, generated icons and local Windows packages
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
+/desktop/src-tauri/icons/
+/desktop/out/

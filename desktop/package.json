@@ -1,0 +1,9 @@
+{
+  "name": "cleanup-desktop-tools",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "playwright": "1.62.1"
+  }
+}

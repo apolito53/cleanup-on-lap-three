@@ -1,4 +1,5 @@
 import { courses, course } from './courses.js';
+import { hostedOrigin, roomEndpoint, ROOM_PROTOCOL } from './endpoints.js';
 import { recordType, recorder } from './save.js';
 import { newRace, advance, rank, items, details, dt, clamp, KEY } from './race.js';
 import { Stage } from './stage.js';
@@ -1162,7 +1163,8 @@ function updateRadio() {
 function showLobby() {
   if (!lobby) return;
   const host = lobby.host === lobby.id,
-    link = (lobby.lan || location.origin) + '/#' + lobby.code,
+    origin = lobby.lan || location.origin,
+    link = (__HOSTED__ ? hostedOrigin(origin) : origin) + '/#' + lobby.code,
     online = link.startsWith('https:');
   const oldScroll = $('roomCode') ? $('panel').scrollTop : 0;
   modal(
@@ -1313,19 +1315,14 @@ async function connect(type) {
   function dial(attempt) {
     let ws;
     try {
-      ws = network = new WebSocket(
-        (location.protocol === 'https:' ? 'wss' : 'ws') +
-          '://' +
-          location.host +
-          (__HOSTED__ ? '/api/race' : '/race'),
-      );
+      ws = network = new WebSocket(roomEndpoint(location.origin, __HOSTED__));
     } catch {
       failure('Could not connect. Reopen the game and try again.');
       return;
     }
     ws.binaryType = 'arraybuffer';
     ws.onopen = () =>
-      tell({ type, name, code, track: selected.id, driver: seats[0].id, version: 2 });
+      tell({ type, name, code, track: selected.id, driver: seats[0].id, version: 2, protocol: ROOM_PROTOCOL });
     ws.onclose = () => failure('Lost connection. Check the room host and rejoin after the race.');
     ws.onerror = () =>
       failure(
