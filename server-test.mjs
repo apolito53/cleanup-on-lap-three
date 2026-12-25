@@ -270,6 +270,18 @@ try {
   assert.equal(state.q.rs[1].uses, 1);
   assert.equal(state.q.rs[0].honks, 1);
   assert.ok(a.frames > 55);
+  // A partial steering packet must not carry over into the next digital input.
+  a.ask('input', { mask: 2, strength: 0.25 });
+  a.ask('input', { mask: 1, strength: 2 });
+  a.ask('input', { mask: 1, strength: '0.5' });
+  const quarter = await waitFor(b, (m) => m.type === 'state' && m.q.rs[0].turn > 0.23);
+  assert.ok(quarter.q.rs[0].turn <= 0.25);
+  assert.equal(quarter.q.rs[0].last, 2);
+  a.ask('input', { mask: 2 });
+  await waitFor(b, (m) => m.type === 'state' && m.q.rs[0].turn > 0.9);
+  a.ask('input', { mask: 0 });
+  await waitFor(b, (m) => m.type === 'state' && m.q.t > quarter.q.t && !m.q.rs[0].last);
+  console.log('Partial steering, input bounds, digital fallback and neutral release passed.');
   a.close();
   await waitFor(b, (m) => m.type === 'state' && m.q.rs[0].bot);
   console.log(

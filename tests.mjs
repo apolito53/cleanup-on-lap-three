@@ -21,6 +21,7 @@ import { awards } from './src/awards.js';
 import { tint } from './src/hud.js';
 import { rig, pose } from './src/cast.js';
 import { pets, localSeed, characters, character } from './src/rivals.js';
+import { stickSample } from './src/steering.js';
 
 const step = (g, n, mask = []) => {
   for (let i = 0; i < n; i++) advance(g, mask);
@@ -35,6 +36,36 @@ function check(name, fn) {
   fn();
   console.log('ok', name);
 }
+check('joystick ignores vertical pulls, has a quiet centre and clamps to the rim', () => {
+  for (let dx of [-8, 0, 8]) {
+    const sample = stickSample(dx, 100, 40);
+    assert.equal(sample.code, 0);
+    assert.equal(sample.strength, 0);
+    assert.ok(Math.hypot(sample.x, sample.y) <= 40.00001);
+  }
+  assert.deepEqual(stickSample(-80, 55, 40), { x: -40, y: 0, code: KEY.LEFT, strength: 1 });
+  assert.equal(stickSample(24, 35, 40).strength, 0.5);
+  assert.equal(stickSample(24, 0, 40).code, KEY.RIGHT);
+  assert.equal(stickSample(80, -40, 40).strength, 1);
+});
+check('fractional steering scales lateral speed, keeps drift direction and leaves other seats alone', () => {
+  const half = lineup(), full = lineup(), straight = lineup();
+  for (const g of [half, full, straight]) g.rs[0].v = 15;
+  const masks = [KEY.LEFT | KEY.DRIFT, KEY.RIGHT];
+  advance(half, masks, [0.5]);
+  advance(full, masks);
+  advance(straight, [KEY.DRIFT, KEY.RIGHT]);
+  const [a, b] = half.rs;
+  assert.equal(a.turn, full.rs[0].turn / 2);
+  assert.equal(b.turn, full.rs[1].turn);
+  assert.equal(a.driftSign, -1);
+  assert.equal(a.drift, true);
+  assert.ok(a.u > full.rs[0].u && a.u < straight.rs[0].u);
+  const before = a.turn;
+  advance(half, [0, 0]);
+  assert.equal(a.last, 0);
+  assert.ok(Math.abs(a.turn) < Math.abs(before));
+});
 check('countdown and track seam stay continuous', () => {
   const g = newRace(['P1', 'P2']);
   let orig = snapshot(g);

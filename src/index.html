@@ -59,13 +59,7 @@ label{font-size:15px;color:#c8e3fc;display:grid;gap:5px}
 input{padding:10px 12px;background:#fff;color:#142b4c;border-radius:9px;width:100%;font-size:18px;user-select:text}
 #roomCode{font:42px/1 Race;letter-spacing:4px;color:#ffdb32}#error{color:#ffdb7e}
 code{background:#021838;padding:.1em .34em;border-radius:6px;color:#63ecff}
-#touch{pointer-events:none;display:none;align-items:end;justify-content:space-between;padding:0 max(env(safe-area-inset-right),12px) max(env(safe-area-inset-bottom),14px) max(env(safe-area-inset-left),12px);touch-action:none}
-#touch div{display:flex;align-items:end;gap:8px}#touch button{pointer-events:auto;touch-action:none;transform:none;-webkit-touch-callout:none;background:#091736ba;border:2px solid #ffffffce;color:white;text-transform:uppercase;font:19px/1 Race;border-radius:20px;height:clamp(49px,10vmin,80px);min-width:clamp(53px,11vmin,84px);padding:7px}
-#touch button svg{margin:auto;pointer-events:none}#touch button[data-k="32"],#touch button.held{color:#101b37;background:#ffce1f}
-#touch button[data-k="64"]{position:absolute;bottom:calc(28px + clamp(49px,10vmin,80px));right:18px}
-#touch button[data-k="4"]{position:absolute;bottom:calc(28px + clamp(49px,10vmin,80px));left:18px}
 #skip{position:absolute;right:3vw;bottom:4vh;z-index:4}
-@media(pointer:coarse){#touch.playing{display:flex}}
 @media(max-aspect-ratio:4/3){
  #poster{position:absolute;top:0;width:100%;height:100%;max-height:unset;background-size:100% auto;background-position:top center;background-color:#0a3353}
  #poster:after{content:'';pointer-events:none;position:absolute;inset:0;background:linear-gradient(transparent 45vw,#063354 56.22vw,#07213f),repeating-linear-gradient(-15deg,#0069ac16 0 3px,transparent 3px 11px);z-index:0}
@@ -81,7 +75,6 @@ code{background:#021838;padding:.1em .34em;border-radius:6px;color:#63ecff}
  #menu .action svg{width:8.7vw}#menu .sub{font-size:5vw;justify-self:center}
  #options:not(.racing){top:unset;bottom:2vh;right:3vw}
  #options:not(.racing) .circle{width:36px;font-size:17px}
- #touch div{gap:4px}#touch button{min-width:47px;padding:4px;font-size:16px}
 }
 @media(max-width:480px){.score td,.score th{padding:3px 5px}.score{font-size:14px}.keys{font-size:14px}.row{gap:10px}.itemgrid b{font-size:16px}kbd{font-size:13px}.action{font-size:22px}}
 @media(max-height:500px){#panel{padding:16px 22px}.row{margin-top:10px}.score td{padding:1px 6px}.score td:first-child{font-size:19px}h2{font-size:31px}p{font-size:14px}.action{min-height:38px}.close{top:12px}.row .action{font-size:20px}}
@@ -89,6 +82,7 @@ code{background:#021838;padding:.1em .34em;border-radius:6px;color:#63ecff}
 @@COURSE_CSS@@
 @@PETS@@
 @@CHARACTERS@@
+@@TOUCH@@
 </style></head><body>
 <canvas id="track"></canvas><canvas id="hud"></canvas>
 <main id="start"><div id="poster" role="region" aria-label="Cleanup on Lap Three!"><nav id="menu" aria-label="Race modes">
@@ -102,11 +96,22 @@ code{background:#021838;padding:.1em .34em;border-radius:6px;color:#63ecff}
 <button id="tracks" class="ticket" aria-label="Change track"></button>
 </div></main>
 <div id="options">
+<button id="steering" class="circle" aria-label="Touch steering"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="2.6" fill="none"/><path d="M3 9.5h18v2.8c-5 .2-7.5 3.2-7.5 8.8h-3C10.5 15.5 8 12.5 3 12.3z"/><circle cx="12" cy="12" r="1.4" fill="var(--paper)"/></svg>Steering</button>
 <button id="audio" class="circle" aria-label="Toggle sound"></button>
 <button id="full" class="circle" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M2 2h8v3H5v5H2zm12 0h8v8h-3V5h-5zM2 14h3v5h5v3H2zm17 0h3v8h-8v-3h5z"/></svg></button>
 <button id="pause" class="circle" aria-label="Pause" hidden><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zm9 0h5v18h-5z"/></svg></button>
 </div>
-<div id="touch"><div><button data-k="1" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M17 2L5 12l12 10z"/></svg></button><button data-k="2" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M7 2l12 10L7 22z"/></svg></button><button data-k="4">Brake</button></div><div><button data-k="8">Drift</button><button data-k="16">Grab</button><button data-k="32">Item</button><button data-k="64">Honk</button></div></div>
+<div id="touch">
+  <div class="directions">
+    <button data-k="1" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M17 2L5 12l12 10z"/></svg></button>
+    <button data-k="2" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M7 2l12 10L7 22z"/></svg></button>
+    <div id="joystick" role="slider" tabindex="0" aria-label="Steer" aria-orientation="horizontal" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+  </div>
+  <div class="actions">
+    <button data-k="4">Brake</button><button data-k="64">Honk</button>
+    <button data-k="8">Drift</button><button data-k="16">Grab</button><button data-k="32">Item</button>
+  </div>
+</div>
 <button class="mini" id="switchCam" hidden>Next cart</button>
 <div id="radio" hidden><button class="mini" id="talk" aria-label="Hold to talk"></button><span id="speakers"></span></div>
 <div id="wait" hidden>Opening the store…</div>

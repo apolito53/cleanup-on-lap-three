@@ -444,7 +444,7 @@ function fly(g, r) {
     }
   }
 }
-function drive(g, r, input, leader) {
+function drive(g, r, input, leader, strength = 1) {
   const old = r.s,
     lap = floor(old / L);
   r.spill += dt;
@@ -466,7 +466,7 @@ function drive(g, r, input, leader) {
   r.last = input;
   const road = course(g.track);
   let f = road.at(r.s),
-    turn = (input & 2 ? 1 : 0) - (input & 1 ? 1 : 0),
+    turn = ((input & KEY.RIGHT ? 1 : 0) - (input & KEY.LEFT ? 1 : 0)) * strength,
     drift = !!(input & 8);
   if (press & 64 && r.honk <= 0) {
     r.honk = 0.38;
@@ -508,7 +508,7 @@ function drive(g, r, input, leader) {
     send(g, 'trick', r, 'HANDLEBARS OPTIONAL', 5);
   }
   if (!r.air && drift && (turn || r.charge > 0) && r.v > 8) {
-    if (turn && !r.drift) r.driftSign = turn;
+    if (turn && !r.drift) r.driftSign = sign(turn);
     r.charge = min(1.55, r.charge + dt * (turn ? 1.48 : 0.71));
     r.drift = true;
   } else if (r.drift) {
@@ -647,7 +647,7 @@ function drive(g, r, input, leader) {
   } else if (lap >= 0 && floor(r.s / L) > lap)
     send(g, 'lap', r, lap === 0 ? 'LAP 2' : 'FINAL LAP!', 4);
 }
-export function advance(g, masks = []) {
+export function advance(g, masks = [], strengths) {
   if (g.end) return;
   g.t += dt;
   if (g.t < 0) return;
@@ -658,7 +658,10 @@ export function advance(g, masks = []) {
   let crossings = g.finish.length;
   const players = g.rs.filter((r) => !r.bot && !r.done);
   g.pace = players.length ? max(...players.map((r) => r.s)) : null;
-  for (let r of g.rs) drive(g, r, r.bot ? botInput(g, r) : masks[r.id] || 0, first);
+  for (const r of g.rs) {
+    if (r.bot) drive(g, r, botInput(g, r), first);
+    else drive(g, r, masks[r.id] || 0, first, strengths?.[r.id]);
+  }
   if (g.finish.length > crossings + 1) {
     const sorted = g.finish.splice(crossings).sort((a, b) => g.rs[a].done - g.rs[b].done);
     for (let i of sorted) g.rs[i].place = g.finish.push(i);

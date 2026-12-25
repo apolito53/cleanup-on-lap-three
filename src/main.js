@@ -5,6 +5,7 @@ import { Stage } from './stage.js';
 import { Showroom } from './pets/showroom.js';
 import { pets, localSeed, character, characters } from './rivals.js';
 import { driverTicket, selector, selectCharacter } from './characters.js';
+import { bindSteering, chooser, stickSample } from './steering.js';
 import { HUD, ordinal, tint, clock } from './hud.js';
 import { Voice } from './voice.js';
 import { awards } from './awards.js';
@@ -70,11 +71,15 @@ const mapping2 = {
 const keys = new Set(),
   fingers = new Map(),
   touchButtons = $('touch').querySelectorAll('[data-k]'),
+  stick = $('joystick'),
+  strengths = [1, 1],
   steering = KEY.LEFT | KEY.RIGHT,
   pulses = [0, 0],
   pads = [false, false],
   lastPad = [0, 0];
 let sent = -1,
+  sentStrength = 1,
+  lastSteerTime = 0,
   touchMask = 0,
   gamepadPaused = false;
 function resetInput() {
@@ -169,6 +174,29 @@ $('scrim').onclick = (e) => {
 function bind(handlers) {
   for (let [id, fn] of Object.entries(handlers)) if ($(id)) $(id).onclick = fn;
 }
+let steeringMode = get('steering') === 'joystick' ? 'joystick' : 'arrows';
+$('touch').dataset.steeringMode = steeringMode;
+function steeringOptions() {
+  bindSteering(steeringMode, (value) => {
+    resetInput();
+    steeringMode = value;
+    $('touch').dataset.steeringMode = value;
+    remember('steering', value);
+  });
+}
+function steeringMenu() {
+  modal(
+    'Touch steering',
+    chooser +
+      '<p id="steerHint" aria-live="polite"></p><div class="stack">' +
+      btn('steerDone', 'Done', 0, 'gold') +
+      '</div>',
+    hidePanel,
+  );
+  steeringOptions();
+  $('steerDone').onclick = hidePanel;
+}
+$('steering').onclick = steeringMenu;
 function screens(m) {
   mode = m;
   if (m !== 'race') {
@@ -236,6 +264,7 @@ function help(back = hidePanel) {
   modal(
     'How to play',
     '<p>Three laps. The carts accelerate on their own. Get to checkout first.</p>' +
+      (touch ? '<h3>Touch steering</h3>' + chooser + '<p id="steerHint"></p><hr>' : '') +
       keyguide +
       '<hr><p><strong>Slide into a turn.</strong> Hold drift while steering, then release when the meter lights up. Drift off a ramp to flip and earn a landing boost.</p><p><strong>Reach for a rival.</strong> Tap grab beside a cart to swap items and send it spinning. Hold to grab the next racer in reach. Honk to send a goose back.</p><p><strong>Scare the staff.</strong> Honk just before a forklift, scrubber, penguin, crab or rubber duck hits you. Make it jump and get a boost. Give the horn a second to recharge.</p><p><strong>Take a field trip.</strong> Drift through the blue ice to keep your grip. Aim at the giant ducks on the pier to launch, then drift in midair to flip.</p><p><strong>Refill at a floating bag.</strong> Use your item first. Broken displays stay broken for all three laps.</p><p>On a gamepad, steer with the left stick. A drifts, B grabs, X uses an item, Y honks and the left trigger brakes. Esc pauses local races. Proximity chat starts on in race rooms. Allow the mic, then hold V to talk to nearby racers. After finishing, press C to switch between racers still on the track.</p><hr><h3>In the basket</h3><div class="itemgrid">' +
       items.map((x, i) => '<div><b>' + x + '</b>' + details[i] + '</div>').join('') +
@@ -245,6 +274,7 @@ function help(back = hidePanel) {
     back,
   );
   $('got').onclick = back;
+  if (touch) steeringOptions();
 }
 // A single click still starts Quick Race. Guests inherit the host's choice
 // without overwriting their own local track or touching their mic preference.
@@ -480,7 +510,8 @@ function pause() {
   set('radio', false);
   modal(
     network ? 'In the race' : 'Pit stop',
-    (network ? '<p>Your race keeps going while this menu is open.</p>' + voiceControls() : '') +
+    (touch && ids.length === 1 ? chooser : '') +
+      (network ? '<p>Your race keeps going while this menu is open.</p>' + voiceControls() : '') +
       '<div class="stack">' +
       btn('cont', 'Resume', 0, 'gold') +
       (!network ? btn('again', 'Restart race') : '') +
@@ -494,6 +525,10 @@ function pause() {
       '</div>',
     resume,
   );
+  if (touch && ids.length === 1) {
+    $('panel').classList.add('touchPit');
+    steeringOptions();
+  }
   audio();
   refreshMic();
   bind({
@@ -789,7 +824,7 @@ function step(time) {
   acc += elapsed;
   let changed = false;
   while (acc >= dt && !g.end) {
-    advance(g, inputs);
+    advance(g, inputs, strengths);
     acc -= dt;
     changed = true;
     if (g.serial > serial || g.end || g.t < 0 || acc < dt) each(g);
@@ -839,10 +874,16 @@ function readInputs() {
   return [a[0] | pulses[0], a[1] | pulses[1]];
 }
 function sendMask(mask) {
-  if (network && sent !== mask && network.readyState === 1) {
-    tell({ type: 'input', mask });
-    sent = mask;
-  }
+  if (!network || network.readyState !== 1) return;
+  const strength = mask & steering ? strengths[0] : 1;
+  const now = performance.now();
+  // Direction changes, releases and action taps always go out immediately.
+  // The render loop retries the most recent fine adjustment on the next frame.
+  if (sent === mask && (sentStrength === strength || now - lastSteerTime < 1000 / 60)) return;
+  tell(strength === 1 ? { type: 'input', mask } : { type: 'input', mask, strength });
+  sent = mask;
+  sentStrength = strength;
+  lastSteerTime = now;
 }
 addEventListener('keydown', (e) => {
   let k = e.code;
@@ -897,13 +938,28 @@ addEventListener('keyup', (e) => {
 // including when two fingers share a button and only one of them lifts.
 function syncFingers() {
   let next = 0;
-  for (const finger of fingers.values()) next |= finger.code;
-  if (next === touchMask) return;
+  let owner;
+  for (const finger of fingers.values()) {
+    next |= finger.code;
+    if (finger.origin === stick) owner = finger;
+  }
+  // A centred stick contributes no direction bits. Other inputs stay digital.
+  const strength = owner?.code ? owner.strength : 1;
+  if (!owner && stick.classList.contains('engaged')) {
+    stick.classList.remove('engaged');
+    stick.firstElementChild.style.transform = '';
+    stick.setAttribute('aria-valuenow', '0');
+  }
+  if (next === touchMask && strengths[0] === strength) return;
+  strengths[0] = strength;
   // Remember quick action taps between frames. Never replay a released turn
   // across the physics steps of a slow frame.
   if (!network) pulses[0] |= next & ~touchMask & ~steering;
-  touchMask = next;
-  for (const b of touchButtons) b.classList.toggle('held', !!(next & Number(b.dataset.k)));
+  if (touchMask !== next) {
+    touchMask = next;
+    const lit = owner ? next & ~steering : next;
+    for (const b of touchButtons) b.classList.toggle('held', !!(lit & Number(b.dataset.k)));
+  }
   if (network) sendMask(masks()[0]);
 }
 function clearFingers() {
@@ -913,10 +969,11 @@ function clearFingers() {
 function releaseFinger(e) {
   if (fingers.delete(e.pointerId)) syncFingers();
 }
-for (const b of touchButtons) {
+for (const b of [...touchButtons, stick]) {
   b.onpointerdown = (e) => {
     if (mode !== 'race' || !$('scrim').hidden || document.hidden || e.button !== 0) return;
     e.preventDefault();
+    if (b === stick && [...fingers.values()].some((f) => f.origin === stick)) return;
     try {
       b.setPointerCapture?.(e.pointerId);
     } catch {
@@ -924,7 +981,14 @@ for (const b of touchButtons) {
       return releaseFinger(e);
     }
     touch = true;
-    fingers.set(e.pointerId, { origin: b, code: Number(b.dataset.k), type: e.pointerType });
+    const finger = { origin: b, code: Number(b.dataset.k) || 0, type: e.pointerType };
+    if (b === stick) {
+      finger.x = e.clientX;
+      finger.y = e.clientY;
+      finger.radius = stick.getBoundingClientRect().width * 0.3;
+      stick.classList.add('engaged');
+    }
+    fingers.set(e.pointerId, finger);
     syncFingers();
   };
 }
@@ -935,6 +999,19 @@ addEventListener(
     const finger = fingers.get(e.pointerId);
     if (!finger) return;
     if (!e.buttons) return releaseFinger(e);
+    if (finger.origin === stick) {
+      const { x, y, code, strength } = stickSample(
+        e.clientX - finger.x,
+        e.clientY - finger.y,
+        finger.radius,
+      );
+      stick.firstElementChild.style.transform = `translate(${x}px, ${y}px)`;
+      stick.setAttribute('aria-valuenow', String(Math.round(Math.sign(x) * strength * 100)));
+      finger.code = code;
+      finger.strength = strength;
+      syncFingers();
+      return;
+    }
     // Capture keeps targeting the original button. Only a steering thumb can
     // slide between arrows, and the space outside both arrows is neutral.
     if (!(Number(finger.origin.dataset.k) & steering)) return;
@@ -952,7 +1029,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
 // their original buttons. Touch identifiers and pointer IDs are unrelated.
 function reconcileTouches(e) {
   if (!fingers.size) return;
-  const active = new Set(Array.from(e.touches, (t) => t.target.closest?.('[data-k]')));
+  const active = new Set(Array.from(e.touches, (t) => t.target.closest?.('[data-k], #joystick')));
   for (const [id, finger] of fingers)
     if (finger.type === 'touch' && !active.has(finger.origin)) fingers.delete(id);
   syncFingers();
@@ -1313,6 +1390,7 @@ async function connect(type) {
   }
 }
 $('party').onclick = () => party();
+if (location.hash === '#steering') steeringMenu();
 if (location.hash === '#pet-drivers' || neighbour) showPets();
 const featured = characters.find((c) => location.hash === '#driver-' + c.id);
 if (featured || location.hash === '#characters') selectDriver(0, hidePanel, featured);
