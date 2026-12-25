@@ -1,13 +1,16 @@
-// node hosted-test.mjs [https://your-production-domain] [--tour]
+// node hosted-test.mjs [https://your-production-domain] [--desktop] [--tour]
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { globalAgent } from 'node:https';
 import WebSocket from 'ws';
+import { APP_ORIGIN, PUBLIC_ORIGIN, ROOM_PROTOCOL, roomEndpoint } from './src/endpoints.js';
 
 const remote = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const tour = process.argv.includes('--tour');
-const origin = remote ? new URL(remote).origin : 'https://race.example';
+const desktop = !remote || process.argv.includes('--desktop');
+const origin = remote ? new URL(remote).origin : PUBLIC_ORIGIN;
 assert.ok(origin.startsWith('https://'));
+if (desktop) assert.equal(origin, PUBLIC_ORIGIN, 'Desktop rooms use the production host only.');
 const server = remote ? null : (await import('./api/race.js')).default;
 if (server) {
   server.listen(0, '127.0.0.1');
@@ -17,12 +20,12 @@ const endpoint =
   (remote ? origin.replace(/^https/, 'wss') : 'ws://127.0.0.1:' + server.address().port) +
   '/api/race';
 const clients = new Set();
-async function dial(from = origin) {
-  const ws = new WebSocket(endpoint, {
+async function dial(from = origin, host = new URL(origin).host, url = endpoint) {
+  const ws = new WebSocket(url, {
     // Use the configured HTTPS transport for the deployed game, including CI proxies.
     agent: remote ? globalAgent : undefined,
     origin: from,
-    headers: { Host: new URL(origin).host },
+    headers: { Host: host },
     handshakeTimeout: 15000,
   });
   clients.add(ws);
@@ -52,17 +55,42 @@ async function dial(from = origin) {
 }
 try {
   await assert.rejects(dial('https://other.invalid'), /403/);
-  const host = await dial();
-  host.post('create', { name: 'Test host', track: 'pier', version: 2 });
+  if (!remote) {
+    assert.equal(roomEndpoint(APP_ORIGIN, true), 'wss://cleanup-on-lap-three.vercel.app/api/race');
+    assert.equal(roomEndpoint('https://preview.example', true), 'wss://preview.example/api/race');
+    assert.equal(roomEndpoint('http://192.168.0.2:8053', false), 'ws://192.168.0.2:8053/race');
+    assert.equal(roomEndpoint('https://friends.example', false), 'wss://friends.example/race');
+    const preview = await dial('https://preview.example', 'preview.example');
+    preview.post('create', { version: 2, protocol: ROOM_PROTOCOL });
+    assert.equal((await preview.read('lobby')).lan, 'https://preview.example');
+    preview.close();
+    await assert.rejects(dial(APP_ORIGIN, 'preview.example'), /403/);
+    await assert.rejects(dial(APP_ORIGIN, undefined, endpoint + '/other'), /403/);
+    for (const from of ['null', 'http://tauri.localhost', APP_ORIGIN + ':1234', APP_ORIGIN + '.evil'])
+      await assert.rejects(dial(from), /403/);
+    const stale = await dial(APP_ORIGIN);
+    for (const type of ['create', 'join']) {
+      stale.post(type, { version: 2, protocol: ROOM_PROTOCOL + 1 });
+      await assert.rejects(stale.read('lobby'), /Update the app/);
+    }
+    stale.close();
+    console.log('Desktop endpoint, preview isolation, LAN routing and protocol checks passed.');
+  }
+  const host = await dial(desktop ? APP_ORIGIN : origin);
+  host.post('create', { name: 'Test host', track: 'pier', version: 2, protocol: ROOM_PROTOCOL });
   const { code, lan } = await host.read('lobby');
   assert.equal(lan, origin);
   assert.match(code, /^[A-Z0-9]{4}$/);
   let guest;
   for (let attempt = 1; attempt <= 5; attempt++) {
     guest = await dial();
-    guest.post('join', { code, name: 'Test guest', version: 2 });
+    // Exercise an existing browser tab without the protocol field on v1.
+    guest.post('join', {
+      code, name: 'Test guest', version: 2,
+      protocol: ROOM_PROTOCOL === 1 ? undefined : ROOM_PROTOCOL,
+    });
     try {
-      await guest.read('lobby', (m) => m.players.length === 2);
+      assert.equal((await guest.read('lobby', (m) => m.players.length === 2)).lan, origin);
       console.log('Hosted room joined on attempt', attempt);
       break;
     } catch (e) {

@@ -30,6 +30,14 @@ Choose **Pets** from the title screen. Page through the portraits with the chevr
 
 The pets drive the first available bot carts in every mode. They use the usual bot decisions and share the same rules for grabs, items and collisions. The race host picks the lineup once, so everyone sees the same drivers through the finish and replay. The race seed rotates the starting order. Regular solo, split-screen and room races keep their usual grid size. Bots skip any pet a player has already picked. A full human grid stays human.
 
+## Windows app
+
+The Windows build packages the same hosted game as the website. Quick race and
+split screen work offline once installed. Use a four-character code to join
+online rooms alongside browser and phone players. App preferences are local to
+the app. [Build a Windows installer](desktop/README.md) when a web revision
+is ready for the group.
+
 ## Run a local copy
 
 From a checkout, run `npm ci` and `npm run build` first. Open **Cleanup-on-Lap-Three.html** in a browser with WebGL 2. The art, music, game engine and sound effects are all in that file. If the page opens in a file previewer, download it and open the local copy in a browser.

@@ -1,0 +1,61 @@
+name: Windows game
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Installer version (X.Y.Z). Leave blank for the game version.
+        type: string
+  push:
+    tags: ['desktop-v*']
+  pull_request:
+    paths:
+      - .github/workflows/windows.yml
+      - desktop/**
+      - desktop-test.mjs
+      - src/endpoints.js
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: '1.101.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - name: Prepare Windows toolchain
+        run: rustup toolchain install "$env:RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/src-tauri/target
+          key: windows-x64-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - run: npm run desktop:setup
+      - name: Test and package the browser game
+        run: npm run desktop
+        env:
+          DESKTOP_VERSION: ${{ inputs.version }}
+      - name: Install and start a race in WebView2
+        run: node desktop/windows-test.mjs
+      - name: Race two courses with a browser guest
+        if: github.event_name != 'pull_request'
+        run: node hosted-test.mjs --tour
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Cleanup-Windows-x64-${{ github.sha }}
+          path: desktop/out/
+          if-no-files-found: error

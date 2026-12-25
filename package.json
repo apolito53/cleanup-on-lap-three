@@ -5,6 +5,9 @@
   "main": "serve.cjs",
   "scripts": {
     "build": "node build.mjs",
+    "desktop:setup": "npm ci --prefix desktop",
+    "desktop:check": "npm run build && npm test && node server-test.mjs --quick && node hosted-test.mjs && node desktop-test.mjs",
+    "desktop": "node desktop/package.mjs",
     "start": "node serve.cjs",
     "test": "node tests.mjs"
   },

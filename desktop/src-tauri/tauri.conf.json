@@ -1,0 +1,35 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Cleanup on Lap Three",
+  "identifier": "com.apolito53.cleanup-on-lap-three",
+  "version": "../../package.json",
+  "build": {
+    "frontendDist": ["../../dist/index.html"]
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Cleanup on Lap Three!",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 800,
+        "minHeight": 450,
+        "center": true,
+        "useHttpsScheme": true,
+        "onNewWindow": { "action": "deny" }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; worker-src blob:; media-src blob:; connect-src ipc: https://ipc.localhost wss://cleanup-on-lap-three.vercel.app/api/race; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "category": "Game",
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}
