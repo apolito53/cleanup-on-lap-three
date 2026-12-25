@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { colors, PI, clamp, abs, min, max, sin, cos } from './cast.js';
-import { L, near, rank, mod, diff, items, objX } from './race.js';
+import { near, rank, diff, items, objX } from './race.js';
 import { course } from './courses.js';
 const ink = '#081635',
   white = '#fffdf2',
@@ -31,9 +31,10 @@ const victims = {
 };
 function danger(g, r) {
   if (r.inv || r.air || r.rearm || r.v < 4) return false;
-  return course(g.track).movers.some((o) => {
+  const { length, movers } = course(g.track);
+  return movers.some((o) => {
     if (g.panics?.[o.id]) return false;
-    const eta = (diff(o.s - r.s) - 1.13) / r.v;
+    const eta = (diff(o.s - r.s, length) - 1.13) / r.v;
     if (eta < 0 || eta > 0.56) return false;
     const x = objX(o, g.t + eta);
     return abs(x - r.x - r.u * eta * 0.78) < o.r + 0.43;
@@ -217,11 +218,11 @@ function speedlines(c, w, h, t, amt) {
   c.restore();
 }
 function tags(c, q, r, cam, w, h, target) {
-  const { at } = course(q.track);
+  const { at, length } = course(q.track);
   let a = new Vector3();
   for (let b of q.rs) {
     if (b === r) continue;
-    let d = diff(b.s - r.s);
+    let d = diff(b.s - r.s, length);
     if (d < -0.9 || d > 24) continue;
     const tall = b.pet || (b.driver && b.driver !== 'bob');
     let p = at(b.s, b.x, (tall ? 2.86 : 2.55) + b.y + (b.bird ? 0.74 : 0));
@@ -329,7 +330,7 @@ export class HUD {
       let r = g.rs[id],
         t = g.t,
         n = standings.indexOf(r) + 1,
-        lap = clamp(1 + Math.floor(r.s / L), 1, 3),
+        lap = clamp(1 + Math.floor(r.s / course(g.track).length), 1, 3),
         target = spectator ? null : near(g, r);
       if (replay) {
         let tick = t * 3;
@@ -504,7 +505,8 @@ export class HUD {
           t < 0 ? white : gold,
           13,
         );
-        if (t < 0)
+        // Let the camera pass under the Club 53 lettering before the title appears.
+        if (t < 0 && (g.track !== 'warehouse' || t >= -1.4))
           sign(
             c,
             w / 2,

@@ -287,21 +287,28 @@ try {
   console.log(
     'HTTP, origin guard, room ownership, names, two-client start, inputs, shared state, late-join rejection and bot handoff passed.',
   );
-  c.ask('create', { name: 'Third', driver: 'olive' });
+  c.ask('create', { name: 'Third', driver: 'olive', version: 3, track: 'warehouse' });
   const alt = await waitFor(c, (m) => m.type === 'lobby');
+  assert.equal(alt.track, 'warehouse');
+  const legacy = await open();
+  legacy.ask('join', { code: alt.code, version: 2 });
+  assert.match((await waitFor(legacy, (m) => m.type === 'error')).message, /refresh/i);
+  legacy.close();
   const others = [];
   for (let i = 0; i < 11; i++) {
     const p = await open(i !== 10);
     others.push(p);
-    p.ask('join', { code: alt.code, driver: i === 10 ? 'leena' : undefined });
+    p.ask('join', { code: alt.code, version: 3, driver: i === 10 ? 'leena' : undefined });
     await waitFor(p, (m) => m.type === 'lobby' && m.players.length === i + 2);
   }
   const spare = await open();
-  spare.ask('join', { code: alt.code });
-  await waitFor(spare, (m) => m.type === 'error');
+  spare.ask('join', { code: alt.code, version: 3 });
+  assert.match((await waitFor(spare, (m) => m.type === 'error')).message, /12 carts/);
   c.ask('start');
   const pack = await waitFor(others[10], (m) => m.type === 'state');
+  assert.equal(pack.q.track, 'warehouse');
   assert.equal(pack.q.rs.length, 12);
+  assert.equal(new Set(pack.q.rs.map((r) => r.x)).size, 6);
   assert.ok(pack.q.rs.every((r) => !r.bot));
   assert.equal(pack.q.rs[0].driver, 'olive');
   assert.equal(pack.q.rs[11].driver, 'leena');
@@ -359,7 +366,9 @@ try {
     assert.ok(finish.q.rs[1].done && finish.q.rs[1].place);
     const results = await waitFor(b, (m) => m.type === 'lobby' && m.phase === 'results');
     assert.equal(results.id, results.host);
-    const final2 = await waitFor(c, (m) => m.type === 'state' && m.q.end, 185000);
+    const final2 = await waitFor(c, (m) => m.type === 'state' && m.q.end, 330000);
+    assert.equal(final2.q.track, 'warehouse');
+    assert.ok(final2.q.rs[0].done && final2.q.rs[11].done);
     await waitFor(spectator, (m) => m.type === 'state' && m.q.end, 5000);
     assert.equal(final2.q.rs.length, 12);
     assert.deepEqual(c.highlight, spectator.highlight);
@@ -374,7 +383,7 @@ try {
     const { best, events } = c.highlight;
     assert.ok(best.frames.length > 2 && best.frames.length < 75);
     assert.ok(best.frames.some((q) => q.t === best.at));
-    assert.ok(best.frames.every((q) => q.rs[0].driver === 'olive'));
+    assert.ok(best.frames.every((q) => q.track === 'warehouse' && q.rs[0].driver === 'olive'));
     assert.ok(best.frames.every((q) => q.rs[11].driver === 'leena'));
     assert.ok(events.every((e) => e.t >= best.frames[0].t - 1.5 && e.t <= best.frames.at(-1).t));
     spectator.ask('replay');

@@ -61,7 +61,7 @@
   border-width: 2px;
 }
 #panel.choose {
-  width: min(1020px, 96vw);
+  width: min(1240px, 96vw);
   padding: clamp(20px, 3.5vw, 34px);
   background: linear-gradient(125deg, #15376a, #0b2346 53%, #0c2851);
 }
@@ -70,12 +70,13 @@
 }
 .courses {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(10px, 1.5vw, 18px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.3vw, 18px);
 }
 .course {
   display: flex;
   flex-direction: column;
+  padding: 0;
   text-align: left;
   background: #081c3d;
   color: white;
@@ -141,8 +142,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: clamp(10px, 1.55vw, 19px);
-  font-size: clamp(19px, 2.53vw, 29px);
+  padding: clamp(10px, 1.25vw, 17px);
+  font-size: clamp(19px, 2.1vw, 27px);
+  min-width: 0;
 }
 .course small {
   color: var(--accent);
@@ -150,6 +152,10 @@
 }
 .course strong {
   font-size: 1em;
+}
+.details b {
+  font-size: clamp(12px, 1.1vw, 14px);
+  color: #a2eaff;
 }
 .details > span {
   color: #d7e7f9;
@@ -191,19 +197,24 @@
     height: 8.35vh;
   }
 }
-@media (max-width: 715px) and (min-height: 465px), (max-width: 590px) {
+@media (max-width: 959px) and (min-width: 560px) {
+  .courses {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .details {
+    font-size: 24px;
+  }
+}
+@media (max-width: 959px) and (max-height: 960px), (max-width: 559px) {
   #panel.choose {
     padding: 20px 13px;
-  }
-  .courses {
-    grid-template-columns: 1fr;
   }
   .course {
     flex-direction: row;
     align-items: stretch;
   }
   .course .cover {
-    width: 38%;
+    width: 35%;
     flex: none;
     border: 0;
     border-right: 3px solid var(--accent);
@@ -216,7 +227,7 @@
   .course .details {
     gap: 4px;
     padding: 10px;
-    font-size: clamp(19px, 4.95vw, 27px);
+    font-size: clamp(19px, 4.95vw, 23px);
   }
   .details > span {
     font-size: 13px;
@@ -233,25 +244,61 @@
     font-size: 17px;
   }
 }
-@media (max-height: 510px) and (min-width: 591px) {
+@media (max-width: 559px) {
+  .courses {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 510px), (max-width: 559px) and (max-height: 720px) {
   #panel.choose {
-    padding: 15px;
+    padding: 15px 10px;
   }
   .choose h2 {
     font-size: 30px;
   }
-  .course .cover img {
-    height: min(30vh, 17vw);
-  }
   .course .details {
-    padding: 8px 11px;
-    gap: 3px;
+    padding: 7px 9px;
+    font-size: 18px;
+    gap: 2px;
   }
   .details > span {
     font-size: 12px;
+    line-height: 1.25;
   }
   .choose .close {
     top: 10px;
+  }
+}
+@media (max-width: 959px) and (max-height: 350px), (max-width: 350px) and (max-height: 610px) {
+  #panel.choose {
+    padding: 14px 7px 10px;
+  }
+  .choose h2 {
+    font-size: 25px;
+  }
+  .courses {
+    gap: 8px;
+  }
+  .course .details {
+    padding: 4px 7px;
+    gap: 1px;
+  }
+  .course .cover {
+    width: 31%;
+  }
+  .cover b {
+    padding: 4px 6px;
+  }
+  .course small {
+    letter-spacing: 0.04em;
+  }
+  .details > span {
+    line-height: 1.16;
+  }
+}
+@media (max-height: 510px) and (min-width: 960px) {
+  .course .cover img {
+    height: min(30vh, 17vw);
   }
 }
 

@@ -20,6 +20,7 @@ import {
 } from './cast.js';
 import { rng, diff, objX } from './race.js';
 import { patrols } from './courses.js';
+import { warehouseHall } from './warehouse.js';
 import { outdoors, mascot, display } from './outdoors.js';
 const rand = rng(53),
   pick = (a) => a[Math.floor(rand() * a.length)];
@@ -253,10 +254,11 @@ function floorLabel(strip, g, s, x, w, l, mt, h = 0.03, rise = 0) {
   return strip(g, s - l, l, 6, (j, t) => [x + (j - 0.5) * w, h + rise * t], mt);
 }
 export function market(scn, road) {
-  const { at, obstacles, signs } = road;
+  const { at, obstacles, signs, length, edge } = road;
   const put = place.bind(null, at),
     strip = ribbon.bind(null, at);
-  const outside = road.id !== 'market';
+  const bulk = road.id === 'warehouse';
+  const outside = road.id === 'frost' || road.id === 'pier';
   let ambient;
 
   const base = group(scn),
@@ -307,7 +309,8 @@ export function market(scn, road) {
     }),
   );
   const share = board(paint(1024, 128, (c, w, h) => checker(c, 0, 0, 16, 2, 64)));
-  floorLabel(strip, base, 0.87, 0, 17.6, 1.91, share);
+  if (bulk) share.map.repeat.x = 2;
+  floorLabel(strip, base, 0.87, 0, edge * 2 + 1.6, 1.91, share);
   const chev = paint(256, 180, (c, w, h) => {
     rect(c, '#162545', 0, 0, w, h);
     for (let x of [0, 80, 160]) {
@@ -324,9 +327,9 @@ export function market(scn, road) {
   });
   function turnSigns(g, s) {
     const k = at(s + 9).k;
-    if (Math.abs(k) > 0.017) {
+    if (Math.abs(k) > (bulk ? 0.012 : 0.017)) {
       for (let v of [4, 10, 16]) {
-        let sign = put(group(g), s + v, -Math.sign(k) * 8.45, 1.74);
+        let sign = put(group(g), s + v, -Math.sign(k) * (edge + 0.45), 1.74);
         let a = placard(sign, chev, 0, 0, 0, 3.06, 1.8, -Math.sign(k) * 1.02);
         if (k > 0) {
           a.scale.x *= -1;
@@ -335,7 +338,9 @@ export function market(scn, road) {
       }
     }
   }
-  if (outside) {
+  if (bulk) {
+    warehouseHall({ base, road, pieces, arches, paint, board, put, strip, placard, turnSigns });
+  } else if (outside) {
     ambient = outdoors({ base, road, pieces, paint, board, put, strip, turnSigns });
   } else {
     let tx = paint(1536, 1024, tiles);
@@ -409,7 +414,9 @@ export function market(scn, road) {
       bake(steelwork, false);
     }
   }
-  for (let [i, [s, name, col]] of signs.entries()) {
+  // Club 53 builds its own overhead aisle markers with the roof trusses.
+  const standardSigns = bulk ? [] : signs;
+  for (let [i, [s, name, col]] of standardSigns.entries()) {
     let z = put(group(base), s),
       steelwork = group(z),
       w = i ? 12.95 : 16.9;
@@ -579,10 +586,14 @@ export function market(scn, road) {
     update(q, views, replay = false, events = []) {
       ambient?.(q);
       for (let p of pieces)
-        p.g.visible = views.some((r) => Math.abs(diff(p.s - r.s - (replay ? -24 : 25))) < 79);
+        p.g.visible = views.some(
+          (r) => Math.abs(diff(p.s - r.s - (replay ? -24 : 25), length)) < (bulk ? 106 : 79),
+        );
       for (let { o, g, alarm } of props) {
         if (alarm) alarm.visible = false;
-        g.visible = !q.broken[o.id] && views.some((r) => Math.abs(diff(o.s - r.s - 29)) < 55);
+        g.visible =
+          !q.broken[o.id] &&
+          views.some((r) => Math.abs(diff(o.s - r.s - (replay ? -10 : 29), length)) < 55);
         if (!g.visible) continue;
         if (o.type === 'gift')
           put(g, o.s, o.x, 1.17 + 0.156 * sin(q.t * 4.2 + o.id), q.t * 1.78 + o.id * 0.186);
@@ -591,7 +602,7 @@ export function market(scn, road) {
             lift = o.type === 'lift';
           const t = hit ? q.t - hit.t : 2;
           const x = objX(o, q.t, hit);
-          const dir = cos(q.t * patrols[o.type].rate + o.s);
+          const dir = cos(q.t * (o.rate ?? patrols[o.type].rate) + o.s);
           const reverse = lift && dir < 0;
           // Pop to the side, hit the floor on one wheel, then settle.
           const arc = (start, length) => {

@@ -88,7 +88,7 @@ function van(id, pet) {
   return Object.assign(a, { parent, ground, shade, extra, bees, parasol, plug, rope, tip, magnet });
 }
 const eco = () => matchMedia('(pointer:coarse)').matches;
-function sync(a, r, q, { put, road: { at, ramps } }) {
+function sync(a, r, q, { put, road: { at, ramps, length } }) {
   let t = q.t;
   a.root.visible = a.ground.visible = a.extra.visible = true;
   put(a.root, r.s, r.x, r.y);
@@ -102,7 +102,7 @@ function sync(a, r, q, { put, road: { at, ramps } }) {
   let ramp = 0.0;
   if (!r.air)
     for (let { s, x } of ramps) {
-      let ds = diff(s - r.s);
+      let ds = diff(s - r.s, length);
       if (ds < 4.4 && ds > 0 && abs(r.x - x) < 2.1) ramp = 1 - ds / 4.4;
     }
   a.root.position.y += ramp * 0.71;
@@ -174,11 +174,11 @@ function trail(scn) {
     m.setMatrixAt(k, o.matrix);
     m.setColorAt(k++, col.set(c));
   }
-  return (q, events, views, at) => {
+  return (q, events, views, { at, length }) => {
     k = 0;
     for (let e of events) {
       let t = q.t - e.t;
-      if (t < 0 || t > 1.48 || !views.some((r) => abs(diff(e.s - r.s)) < 38)) continue;
+      if (t < 0 || t > 1.48 || !views.some((r) => abs(diff(e.s - r.s, length)) < 38)) continue;
       let cans = e.type === 'smash',
         paper = e.type === 'finish' || e.type === 'lap' || e.type === 'gift',
         debris = cans || paper;
@@ -290,8 +290,10 @@ export class Stage {
         ? new T.Fog(0x888dd6, 29, 118)
         : road.id === 'pier'
           ? new T.Fog(0xffc297, 36, 134)
-          : new T.Fog(0xc9ecfd, 18, 83);
-    for (const cam of this.cams) cam.far = road.id === 'market' ? 98 : 375;
+          : road.id === 'warehouse'
+            ? new T.Fog(0xc6d5df, 34, 104)
+            : new T.Fog(0xc9ecfd, 18, 83);
+    for (const cam of this.cams) cam.far = road.id === 'market' ? 98 : road.id === 'warehouse' ? 119 : 375;
   }
   resize(w, h) {
     let s = min(
@@ -306,7 +308,7 @@ export class Stage {
   }
   show(q, ids, boxes, events, replay = false) {
     this.select(q.track);
-    const { at } = this.market.road;
+    const { at, length, edge } = this.market.road;
     let views = ids.map((id) => q.rs[id]),
       scene = this.scene;
     // Bob wears the seat's colour. Other models can move between seats.
@@ -329,12 +331,12 @@ export class Stage {
     }
     this.cars.forEach((a, i) => {
       let r = q.rs[i];
-      if (views.some((b) => abs(diff(r.s - b.s - 21)) < 44)) sync(a, r, q, this.market);
+      if (views.some((b) => abs(diff(r.s - b.s - 21, length)) < 44)) sync(a, r, q, this.market);
       else for (let g of [a.root, a.ground, a.extra, a.plug]) g.visible = false;
     });
     const forward = replay?.type === 'panic';
     this.market.update(q, views, replay && !forward, events);
-    this.trail(q, events, views, at);
+    this.trail(q, events, views, this.market.road);
     let gpu = this.gpu,
       canvas = gpu.domElement,
       w = canvas.width,
@@ -356,13 +358,23 @@ export class Stage {
         zoom = clamp(r.boost * 2, 0, 1),
         shake = r.impact * sin(r.impact * 48) * 0.112;
       let cs = r.s - (aspect < 1 ? 7.41 : 6.61) - 0.75 * speed,
-        offset = clamp(r.x * 0.92 - r.bank * 0.42, -7.65, 7.65);
+        offset = clamp(r.x * 0.92 - r.bank * 0.42, 0.35 - edge, edge - 0.35);
       let p = at(cs, offset, 3.87 + 0.22 * speed + shake + r.y * 0.66);
       let goal = at(r.s + 4.62, r.x * 0.928, 1.43 + r.y * 0.61);
+      // Show both rows at Club 53, then settle behind this player's cart
+      // before "GO". Use the simulation clock for late room snapshots too.
+      const reveal = q.track === 'warehouse' && !replay
+        ? T.MathUtils.smoothstep(-q.t, 0.54, 3.1)
+        : 0;
+      if (reveal) {
+        const wide = aspect < 1 ? 29 : 24;
+        p = at(mix(cs, -wide, reveal), offset * (1 - reveal), mix(3.87, 10.6, reveal));
+        goal = at(mix(r.s + 4.62, -1, reveal), r.x * 0.928 * (1 - reveal), mix(1.43, 2.64, reveal));
+      }
       if (forward) {
         // Face into the oncoming machine so it never jumps through the lens.
         const focus = clamp(1 - abs(q.t - (replay.setup ?? replay.at) - 0.16) * 1.4, 0, 1);
-        p = at(r.s - 7.45, clamp(r.x - replay.dir * 2.22, -7.55, 7.55), 3.65 + r.y * 0.52);
+        p = at(r.s - 7.45, clamp(r.x - replay.dir * 2.22, 0.45 - edge, edge - 0.45), 3.65 + r.y * 0.52);
         goal = at(
           r.s + 2.6,
           r.x * 0.93 + replay.dir * focus * 1.6,
@@ -371,7 +383,7 @@ export class Stage {
       } else if (replay) {
         let pivot = replay.frames[Math.floor(replay.frames.length / 2)].rs[r.id];
         let side = pivot.x > 0 ? -1 : 1;
-        p = at(r.s + 5.41, clamp(r.x + side * 4.16, -7.61, 7.61), 2.54 + r.y * 0.8);
+        p = at(r.s + 5.41, clamp(r.x + side * 4.16, 0.39 - edge, edge - 0.39), 2.54 + r.y * 0.8);
         goal = at(r.s + 0.04, r.x, 1.18 + r.y);
       }
       cam.position.set(p.x, p.y, p.z);
@@ -391,18 +403,18 @@ export class Stage {
       for (let [n, car] of this.cars.entries()) {
         const rival = q.rs[n];
         if (!rival) continue;
-        const d = diff(rival.s - r.s);
-        const show = replay && !forward ? d > -22 && d < 2.37 : d > -0.97 && d < 57;
+        const d = diff(rival.s - r.s, length);
+        const show = replay && !forward ? d > -22 && d < 2.37 : d > -0.97 - 16 * reveal && d < 57;
         car.root.visible = car.ground.visible = show;
         car.extra.visible = show && !!rival.bees;
         car.plug.visible = show && !!rival.pull;
       }
       for (let arch of this.market.arches) {
-        let d = diff(arch.s - r.s);
+        let d = diff(arch.s - r.s, length);
         arch.g.visible = replay && !forward ? d < 0.3 || d > 7 : d >= 0 || d < -9;
       }
       for (let { g, o } of this.market.props) {
-        const d = diff(o.s - r.s);
+        const d = diff(o.s - r.s, length);
         g.visible =
           !q.broken[o.id] &&
           (replay && !forward

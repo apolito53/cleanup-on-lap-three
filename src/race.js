@@ -1,5 +1,6 @@
 // Track coordinates: s is distance round the aisle, x is right of its center.
-import { course, L, patrols } from './courses.js';
+import { course, courses, L, patrols } from './courses.js';
+import { bulkLanes } from './warehouse-route.js';
 import { character, petSlots } from './rivals.js';
 export { L };
 export const { at, signs, obstacles } = course();
@@ -8,9 +9,21 @@ export const END = L * 3,
   edge = 8,
   dt = 1 / 60;
 const { sin, cos, PI, abs, min, max, sign, exp, floor } = Math;
-export const mod = (s) => ((s % L) + L) % L,
-  diff = (s) => mod(s + L / 2) - L / 2,
+export const mod = (s, length = L) => ((s % length) + length) % length,
+  diff = (s, length = L) => mod(s + length / 2, length) - length / 2,
   clamp = (x, l, h) => max(l, min(x, h));
+// Index each short section once across all rooms. Include the previous metre for
+// contact and the next 32 for bot targeting, wrapping at the actual finish line.
+const section = 16, lookAhead = 32;
+const sectors = courses.map((road) =>
+  Array.from({ length: Math.ceil(road.length / section) }, (_, i) =>
+    road.obstacles.filter((o) => {
+      const gap = diff(o.s - i * section, road.length);
+      return gap >= -1 && gap <= section + lookAhead;
+    }),
+  ),
+);
+const nearby = (road, s) => sectors[road.index][floor(mod(s, road.length) / section)];
 export const items = [
   'Goose',
   'Wheel lock',
@@ -48,7 +61,7 @@ export const botNames = [
 export const panicTime = 1.15;
 function patrol(o, t) {
   const motion = patrols[o.type];
-  return motion ? sin(t * motion.rate + o.s) * motion.width : o.x;
+  return motion ? sin(t * (o.rate ?? motion.rate) + o.s) * (o.width ?? motion.width) : o.x;
 }
 // The authoritative event carries the starting point and escape direction.
 // Both a replay sample and a late network snapshot can reconstruct the same hop.
@@ -66,13 +79,16 @@ const damp = (a, b, d) => a + (b - a) * (1 - exp(-dt * d));
 export function rng(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
-export function newRace(
-  names = ['You'],
-  seed = 31415,
-  n = max(6, names.length),
-  track = 'market',
-  choices = [],
-) {
+// Put players in the middle pair before filling the outer lanes.
+const startingLanes = [...bulkLanes].sort((a, b) => abs(a) - abs(b));
+export function warehouseSlot(id) {
+  const row = floor(id / startingLanes.length),
+    col = id % startingLanes.length;
+  return { x: startingLanes[col], s: -row * 4.5 - (2 - floor(col / 2)) * 1.2 };
+}
+export function newRace(names = ['You'], seed = 31415, n, track = 'market', choices = []) {
+  const road = course(track);
+  n ??= max(road.grid, names.length);
   const rnd = rng(seed),
     drivers = names.map((_, i) => character(choices[i]).id),
     rivals = petSlots(n - names.length, seed, drivers),
@@ -96,8 +112,9 @@ export function newRace(
       name,
       ...(human ? { driver: drivers[id] } : pet && { pet: pet.id }),
       bot: !human,
-      x: [-1.2, 1.2, -4.1, 4.1][col],
-      s: -row * 3.4 - (col > 1 ? 0 : 2.5),
+      ...(road.id === 'warehouse'
+        ? warehouseSlot(id)
+        : { x: [-1.2, 1.2, -4.1, 4.1][col], s: -row * 3.4 - (col > 1 ? 0 : 2.5) }),
       v: 0,
       u: 0,
       y: 0,
@@ -165,7 +182,7 @@ export function newRace(
   }
   return {
     rs,
-    track: course(track).id,
+    track: road.id,
     t: -3.18,
     seed,
     rand: rnd,
@@ -337,28 +354,29 @@ function snatch(g, r) {
   );
 }
 export const KEY = { LEFT: 1, RIGHT: 2, BRAKE: 4, DRIFT: 8, GRAB: 16, ITEM: 32, HONK: 64 };
-function botInput(g, r) {
+function botInput(g, r, road) {
   let mask = 0,
     b = near(g, r);
   if (g.t > r.nextAim) {
     r.nextAim = g.t + 0.42 + g.rand() * 0.74;
-    let o = course(g.track)
-      .obstacles.filter(
-        (o) =>
-          !g.broken[o.id] &&
-          mod(o.s - r.s) < 32 &&
-          mod(o.s - r.s) > 6 &&
-          ['ramp', 'zip', 'gift'].includes(o.type),
-      )
-      .sort((a, b) => abs(a.x - r.x) - abs(b.x - r.x))[0];
+    // Keep a cart's margin at either wall while using the extra passing lanes.
+    const limit = road.edge - 1.35,
+      spread = 9 * (road.edge / edge);
+    let o;
+    for (const candidate of nearby(road, r.s)) {
+      const ahead = mod(candidate.s - r.s, road.length);
+      if (ahead <= 6 || ahead >= lookAhead || g.broken[candidate.id]) continue;
+      if (!['ramp', 'zip', 'gift'].includes(candidate.type)) continue;
+      if (!o || abs(candidate.x - r.x) < abs(o.x - r.x)) o = candidate;
+    }
     r.aim = clamp(
       b && r.grabCD < 0.25 && g.rand() < 0.4
         ? b.x + (b.x > r.x ? -1.72 : 1.72)
         : o && g.rand() < 0.48
           ? o.x
-          : r.x * 0.45 + (g.rand() - 0.5) * 9,
-      -6.65,
-      6.65,
+          : r.x * 0.45 + (g.rand() - 0.5) * spread,
+      -limit,
+      limit,
     );
   }
   let dx = r.aim - r.x - r.u * 0.15;
@@ -366,7 +384,7 @@ function botInput(g, r) {
   if (g.t > 1.18 && b && r.grabCD <= 0 && g.rand() < (b.bot ? 0.022 : 0.011)) mask |= 16;
   if (g.t > 1.7 && r.item !== -1 && g.rand() < 0.0048) mask |= 32;
   if ((r.bird && g.rand() < 0.006) || g.rand() < 0.00026) mask |= 64;
-  if (abs(course(g.track).at(r.s + 3).k) > 0.018 && r.bias > 0.33 && abs(dx) > 0.25) mask |= 8;
+  if (abs(road.at(r.s + 3).k) > 0.018 && r.bias > 0.33 && abs(dx) > 0.25) mask |= 8;
   return mask;
 }
 const timers = [
@@ -395,7 +413,7 @@ const timers = [
 ];
 // A horn saves the whole pack only when its driver is on a collision course.
 // Lead the impact by up to 220 ms so the hop is visible before the cart passes.
-function scatter(g, r, o, gap, speed) {
+function scatter(g, r, o, gap, speed, edge) {
   if (r.warn <= 1e-9 || r.inv || gap < -0.42) return false;
   const eta = max(0, gap - 1.13) / max(1, speed);
   if (eta > 0.22 || eta >= r.warn) return false;
@@ -444,9 +462,10 @@ function fly(g, r) {
     }
   }
 }
-function drive(g, r, input, leader, strength = 1) {
-  const old = r.s,
-    lap = floor(old / L);
+function drive(g, r, road, input, leader, strength = 1) {
+  const { length, edge, end } = road,
+    old = r.s,
+    lap = floor(old / length);
   r.spill += dt;
   for (let k of timers) r[k] = max(0, r[k] - dt);
   if (r.done) {
@@ -464,7 +483,6 @@ function drive(g, r, input, leader, strength = 1) {
   }
   let press = input & ~r.last;
   r.last = input;
-  const road = course(g.track);
   let f = road.at(r.s),
     turn = ((input & KEY.RIGHT ? 1 : 0) - (input & KEY.LEFT ? 1 : 0)) * strength,
     drift = !!(input & 8);
@@ -531,7 +549,7 @@ function drive(g, r, input, leader, strength = 1) {
     // Recover a runaway pack on the long straights. Fade the assist by the finish.
     const behind = g.pace - r.s;
     top -= clamp((-behind - 5) * 0.14, 0, 6);
-    top += clamp((behind - 5) * 0.31, 0, 10.2) * clamp((END - g.pace) / 105, 0, 1);
+    top += clamp((behind - 5) * 0.31, 0, 10.2) * clamp((end - g.pace) / 105, 0, 1);
   }
   if (r.pull) {
     let b = g.rs[r.rope];
@@ -554,7 +572,7 @@ function drive(g, r, input, leader, strength = 1) {
     (r.bird ? sin(g.t * 6) * 4.8 : 0) +
     (r.wrong ? sin(g.t * 9.3) * 4.3 : 0);
   // Frost lanes keep lateral momentum. Holding a drift cuts into the ice.
-  const here = mod(r.s);
+  const here = mod(r.s, length);
   const ice = !r.air && road.ice?.some(([start, end]) => here >= start && here < end);
   if (ice && !r.ice) send(g, 'ice', r, 'ICE! DRIFT TO GRIP', 2);
   if (road.ice) r.ice = !!ice;
@@ -581,17 +599,19 @@ function drive(g, r, input, leader, strength = 1) {
   const travel = (dt * r.v) / clamp(1 - f.k * r.x, 0.82, 1.2);
   r.s += travel;
   fly(g, r);
-  if (!r.air && r.y < 0.65)
-    for (let o of road.obstacles) {
-      const gap = diff(o.s - r.s);
+  if (!r.air && r.y < 0.65) {
+    // Only a honk can interact with objects beyond the contact distance.
+    const range = 1.13 + (r.warn ? 0.22 * max(1, travel / dt) : 0);
+    for (const o of range <= lookAhead ? nearby(road, r.s) : road.obstacles) {
+      const gap = diff(o.s - r.s, length);
+      if (gap < -0.42 || gap > range) continue;
       if (patrols[o.type]) {
-        if (g.panics[o.id] || scatter(g, r, o, gap, travel / dt)) continue;
+        if (g.panics[o.id] || scatter(g, r, o, gap, travel / dt, edge)) continue;
       }
       const x = objX(o, g.t);
       if (
         g.broken[o.id] ||
         abs(r.x - x) > o.r ||
-        gap < -0.42 ||
         gap > (o.type === 'ramp' ? 0.45 : 1.13)
       )
         continue;
@@ -639,12 +659,13 @@ function drive(g, r, input, leader, strength = 1) {
         hit.o = o.id;
       }
     }
-  if (r.s >= END) {
-    r.done = g.t - dt * clamp((r.s - END) / max(0.001, r.s - old), 0, 1);
+  }
+  if (r.s >= end) {
+    r.done = g.t - dt * clamp((r.s - end) / max(0.001, r.s - old), 0, 1);
     g.finish.push(r.id);
     r.place = g.finish.length;
     send(g, 'finish', r, 'CHECKED OUT!', 6);
-  } else if (lap >= 0 && floor(r.s / L) > lap)
+  } else if (lap >= 0 && floor(r.s / length) > lap)
     send(g, 'lap', r, lap === 0 ? 'LAP 2' : 'FINAL LAP!', 4);
 }
 export function advance(g, masks = [], strengths) {
@@ -654,13 +675,15 @@ export function advance(g, masks = [], strengths) {
   for (const id in g.panics) {
     if (g.t - g.panics[id].t >= panicTime) delete g.panics[id];
   }
-  const first = max(...g.rs.filter((r) => !r.done).map((r) => r.s));
+  const road = course(g.track),
+    { edge } = road,
+    first = max(...g.rs.filter((r) => !r.done).map((r) => r.s));
   let crossings = g.finish.length;
   const players = g.rs.filter((r) => !r.bot && !r.done);
   g.pace = players.length ? max(...players.map((r) => r.s)) : null;
   for (const r of g.rs) {
-    if (r.bot) drive(g, r, botInput(g, r), first);
-    else drive(g, r, masks[r.id] || 0, first, strengths?.[r.id]);
+    if (r.bot) drive(g, r, road, botInput(g, r, road), first);
+    else drive(g, r, road, masks[r.id] || 0, first, strengths?.[r.id]);
   }
   if (g.finish.length > crossings + 1) {
     const sorted = g.finish.splice(crossings).sort((a, b) => g.rs[a].done - g.rs[b].done);
@@ -715,14 +738,15 @@ export function advance(g, masks = [], strengths) {
         }
       }
     }
-  let humans = g.rs.filter((r) => !r.bot);
+  const humans = g.rs.filter((r) => !r.bot),
+    timeScale = road.length / L;
   if (
     g.finish.length === g.rs.length ||
     (humans.length &&
       humans.every((r) => r.done) &&
       g.t - max(...humans.map((r) => r.done)) > 1.18) ||
-    g.t > 170 ||
-    (g.finish.length && g.t - g.rs[g.finish[0]].done > 30)
+    g.t > 170 * timeScale ||
+    (g.finish.length && g.t - g.rs[g.finish[0]].done > 30 * timeScale)
   )
     g.end = g.t;
 }

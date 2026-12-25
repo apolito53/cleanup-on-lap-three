@@ -1,27 +1,28 @@
-// Courses share distance units, three-lap length and cart handling. Their
+// Courses share distance units, three laps and cart handling. Their
 // geometry and hazards are read-only during play so concurrent rooms can race different routes.
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { warehouse, bulkLayout, bulkLanes } from './warehouse-route.js';
 export const L = 648;
 const { floor } = Math;
-function spline(points) {
+function spline(points, length) {
   const curve = new CatmullRomCurve3(
     points.map((p) => new Vector3(...p)),
     true,
   );
-  curve.arcLengthDivisions = 1600;
-  const scale = L / curve.getLength();
-  const path = Array.from({ length: L + 1 }, (_, i) => {
-    let p = curve.getPointAt(i / L).multiplyScalar(scale),
-      d = curve.getTangentAt(i / L);
+  curve.arcLengthDivisions = Math.max(1600, length * 2);
+  const scale = length / curve.getLength();
+  const path = Array.from({ length: length + 1 }, (_, i) => {
+    let p = curve.getPointAt(i / length).multiplyScalar(scale),
+      d = curve.getTangentAt(i / length);
     return { x: p.x, y: p.y, z: p.z, u: -d.z, v: d.x, dy: d.y };
   });
-  for (let i = 0; i <= L; i++) {
-    const a = path[(i + L - 2) % L],
-      b = path[(i + 2) % L];
+  for (let i = 0; i <= length; i++) {
+    const a = path[(i + length - 2) % length],
+      b = path[(i + 2) % length];
     path[i].k = (b.v * a.u - a.v * b.u) * 0.25;
   }
   return function at(s, x = 0, h = 0) {
-    s = ((s % L) + L) % L;
+    s = ((s % length) + length) % length;
     const j = floor(s),
       f = s - j,
       a = path[j],
@@ -160,13 +161,13 @@ export const patrols = {
     payoff: 'MEET THE LAUNCH DUCK.',
   },
 };
-function layout(rows) {
+function layout(rows, lanes = [-6, -2, 2, 6]) {
   const result = [];
   for (const [type, positions] of Object.entries(rows)) {
     const r = patrols[type]?.radius ?? { gift: 1.57, ramp: 2.08, zip: 1.88, stack: 1.64 }[type];
     for (const pos of positions) {
       const [s, x] = Array.isArray(pos) ? pos : [pos, 0];
-      for (const lane of type === 'gift' ? [-6, -2, 2, 6] : [x])
+      for (const lane of type === 'gift' ? lanes : [x])
         result.push({ s, x: lane, type, r, id: result.length });
     }
   }
@@ -359,20 +360,34 @@ const definitions = [
     smash: 'SOFT SERVED!',
     wall: 'BOARD MEETING!',
   },
+  {
+    ...warehouse,
+    obstacles: layout(bulkLayout, bulkLanes).map((o) => {
+      if (o.type === 'lift') return { ...o, width: 13.5, rate: 0.67 };
+      if (o.type === 'cleaner') return { ...o, width: 12.8, rate: 0.99 };
+      return o;
+    }),
+  },
 ];
 export const courses = definitions.map(({ points, ...data }, i) => {
-  const at = spline(points);
-  const path = Array.from({ length: 160 }, (_, j) => at((j * L) / 160));
+  const { length = L, edge = 8, grid = 6 } = data;
+  const at = spline(points, length);
+  const samples = Math.max(160, Math.ceil(length / 5));
+  const path = Array.from({ length: samples }, (_, j) => at((j * length) / samples));
   const xs = path.map((p) => p.x),
     zs = path.map((p) => p.z);
-  const loX = Math.min(...xs) - 10,
-    loZ = Math.min(...zs) - 10;
-  const width = Math.max(...xs) - loX + 10,
-    height = Math.max(...zs) - loZ + 10;
+  const loX = Math.min(...xs) - (edge + 2),
+    loZ = Math.min(...zs) - (edge + 2);
+  const width = Math.max(...xs) - loX + edge + 2,
+    height = Math.max(...zs) - loZ + edge + 2;
   const project = (p) => [(p.x - loX) / width, (p.z - loZ) / height];
   return {
     ...data,
     index: i,
+    edge,
+    grid,
+    length,
+    end: 3 * length,
     at,
     project,
     outline: path.map(project),

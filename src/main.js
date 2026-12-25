@@ -1,4 +1,4 @@
-import { courses, course } from './courses.js';
+import { courses, course, hasCourse } from './courses.js';
 import { hostedOrigin, roomEndpoint, ROOM_PROTOCOL } from './endpoints.js';
 import { recordType, recorder } from './save.js';
 import { newRace, advance, rank, items, details, dt, clamp, KEY } from './race.js';
@@ -226,6 +226,9 @@ function home() {
   queue = [];
   g = null;
   replay = null;
+  clearLink();
+}
+function clearLink() {
   if (location.hash)
     try {
       history.replaceState(null, '', location.pathname + location.search);
@@ -283,9 +286,12 @@ const previews = {
   market: '@@PREVIEW_market@@',
   frost: '@@PREVIEW_frost@@',
   pier: '@@PREVIEW_pier@@',
+  warehouse: '@@PREVIEW_warehouse@@',
 };
-let selected = course(get('track')),
-  pickingForRoom = false;
+const linkedTrack = location.hash.match(/^#track-([a-z]+)$/)?.[1];
+let selected = course(hasCourse(linkedTrack) ? linkedTrack : get('track')),
+  pickingForRoom = false,
+  racingPets = false;
 function ticket(road, canChoose = true) {
   return `<img alt="" src="data:image/webp;base64,${previews[road.id]}">
     <span><small>${canChoose ? 'Change track' : 'Race track'}</small><strong>${road.name}</strong></span>
@@ -317,12 +323,20 @@ function chooseTrack(back, go = false, online = false) {
           const line = road.outline
             .map(([x, y]) => (x * 100).toFixed(1) + ',' + (y * 100).toFixed(1))
             .join(' ');
+          const field =
+            online && road.grid < 12
+              ? road.grid + '–12'
+              : go && racingPets
+                ? g.rs.length
+                : road.grid;
+          const pace = road.id === 'warehouse' ? '~1 min/lap' : '~25 sec/lap';
           return `<button class="course" data-track="${road.id}" style="--accent:${road.accent}" aria-pressed="${road === active}">
       <span class="cover"><img alt="" src="data:image/webp;base64,${previews[road.id]}">
         <span class="route"><svg viewBox="-4 -4 108 108" aria-hidden="true"><polygon points="${line}"/></svg></span>
         <b>${road === active ? 'Selected' : '0' + (road.index + 1)}</b>
       </span>
-      <span class="details"><small>${road.tag} &nbsp; / &nbsp; 3 laps</small><strong>${road.name}</strong><span>${road.tip}</span></span>
+      <span class="details"><small>${road.tag} &nbsp; / &nbsp; 3 laps</small><strong>${road.name}</strong>
+        <b>${field} racers &nbsp;•&nbsp; ${pace}</b><span>${road.tip}</span></span>
       </button>`;
         })
         .join('') +
@@ -330,7 +344,9 @@ function chooseTrack(back, go = false, online = false) {
     leave,
   );
   $('panel').className = 'choose';
-  $('panel').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+  const chosen = $('panel').querySelector('[aria-pressed=true]');
+  chosen.focus({ preventScroll: true });
+  chosen.scrollIntoView({ block: 'nearest' });
   for (const btn of $('panel').querySelectorAll('[data-track]')) {
     btn.onclick = () => {
       const next = course(btn.dataset.track);
@@ -340,7 +356,8 @@ function chooseTrack(back, go = false, online = false) {
       } else {
         setTrack(next);
         remember('track', next.id);
-        if (go) local(ids.length, g.rs.length);
+        if (location.hash.startsWith('#track-')) clearLink();
+        if (go) local(ids.length, racingPets);
         else leave();
       }
     };
@@ -438,16 +455,17 @@ function begin(players, state) {
   screens('race');
   if (g) render(g);
 }
-async function local(n, gridSize = 6, beside) {
+async function local(n, allPets = false, beside) {
   activated();
   hidePanel();
   if (!(await ready())) return;
+  racingPets = allPets;
   begin(
     n === 1 ? [0] : [0, 1],
     newRace(
       n === 1 ? ['You'] : ['P1', 'P2'],
       localSeed(beside),
-      gridSize,
+      allPets ? pets.length + Number(!pets.includes(seats[0])) : selected.grid,
       selected.id,
       seats.map((c) => c.id),
     ),
@@ -475,7 +493,7 @@ function showPets() {
     showroom ??= new Showroom();
     showroom.open($('petDeck'), neighbour);
     $('racePets').onclick = () => {
-      local(1, pets.length + Number(!pets.includes(seats[0])), neighbour);
+      local(1, true, neighbour);
       neighbour = undefined;
     };
     $('racePets').focus({ preventScroll: true });
@@ -534,7 +552,7 @@ function pause() {
   refreshMic();
   bind({
     cont: resume,
-    again: () => local(ids.length, g.rs.length),
+    again: () => local(ids.length, racingPets),
     exit: home,
     a2: () => {
       muted = !muted;
@@ -623,7 +641,7 @@ function results() {
   bind({
     rematch: () => {
       if (network) tell({ type: 'start' });
-      else local(ids.length, g.rs.length);
+      else local(ids.length, racingPets);
     },
     watch: () =>
       network && lobby.id === lobby.host ? tell({ type: 'replay' }) : watchReplay(false),
@@ -1183,7 +1201,7 @@ function showLobby() {
       .join('')}
     </div>
     ${voiceControls()}
-    <p>${host ? 'Start with two or more racers. Bots fill the grid up to six.' : 'Waiting for the host. Your cart accelerates automatically.'}</p>
+    <p>${host ? 'Start with two or more racers. Bots fill the grid up to ' + course(lobby.track).grid + '.' : 'Waiting for the host. Your cart accelerates automatically.'}</p>
     <div class="row">${host ? btn('startNet', 'Start race', 0, 'gold') : ''}
     ${g?.end ? '<button class="mini" id="toResults">Results</button>' : ''}
     <button class="mini" id="leave">Leave</button></div><p id="error" role="alert"></p>`,
@@ -1322,7 +1340,15 @@ async function connect(type) {
     }
     ws.binaryType = 'arraybuffer';
     ws.onopen = () =>
-      tell({ type, name, code, track: selected.id, driver: seats[0].id, version: 2, protocol: ROOM_PROTOCOL });
+      tell({
+        type,
+        name,
+        code,
+        track: selected.id,
+        driver: seats[0].id,
+        version: 3,
+        protocol: ROOM_PROTOCOL,
+      });
     ws.onclose = () => failure('Lost connection. Check the room host and rejoin after the race.');
     ws.onerror = () =>
       failure(
