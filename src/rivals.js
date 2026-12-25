@@ -15,6 +15,12 @@ export const pets = [
   { id: 'beavis', name: 'Beavis' },
 ];
 
+// Order here also sets the order of the five-column character grid.
+export const characters = [{ id: 'bob', name: 'Bob' }, { id: 'steve', name: 'Steve' }, ...pets];
+export function character(id) {
+  return characters.find((c) => c.id === id) ?? characters[0];
+}
+
 // A gallery link may request a neighbour for one local start. Keep the
 // seed in uint32 range and leave room seeds and ordinary rematches alone.
 export function localSeed(beside, random = Math.random()) {
@@ -25,10 +31,9 @@ export function localSeed(beside, random = Math.random()) {
 
 // Rotate the grid by seed, so each pet gets a turn beside the player.
 // Taking only the open seats never repeats a pet or advances the physics RNG.
-export function petSlots(count, seed) {
+export function petSlots(count, seed, chosen = []) {
   const start = (seed >>> 0) % pets.length;
-  return Array.from(
-    { length: Math.min(count, pets.length) },
-    (_, i) => pets[(start + i) % pets.length],
-  );
+  return [...pets.slice(start), ...pets.slice(0, start)]
+    .filter((pet) => !chosen.includes(pet.id))
+    .slice(0, Math.max(0, count));
 }

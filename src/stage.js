@@ -309,13 +309,18 @@ export class Stage {
     const { at } = this.market.road;
     let views = ids.map((id) => q.rs[id]),
       scene = this.scene;
-    // A pet can rotate through every slot. Pool one rig per pet and one
-    // per human slot. Detach the old lineup first so swaps are safe.
-    if (this.cars.length !== q.rs.length || q.rs.some((r) => this.cars[r.id].pet !== r.pet)) {
+    // Bob wears the seat's colour. Other models can move between seats.
+    // Two players can pick the same driver but must never share a live rig.
+    const model = (r) => r.driver ?? r.pet ?? 'bob';
+    if (this.cars.length !== q.rs.length || q.rs.some((r) => this.cars[r.id].pet !== model(r))) {
+      const copies = new Map();
       for (const car of this.cars) scene.remove(car.parent);
       this.cars = q.rs.map((r) => {
-        const key = r.pet ?? r.id;
-        if (!this.garage.has(key)) this.garage.set(key, van(r.id, r.pet));
+        const id = model(r);
+        const copy = copies.get(id) ?? 0;
+        copies.set(id, copy + 1);
+        const key = id === 'bob' ? r.id : id + ':' + copy;
+        if (!this.garage.has(key)) this.garage.set(key, van(r.id, id));
         const car = this.garage.get(key);
         car.frame.geometry = cartTemplate(r.id).geometry;
         scene.add(car.parent);

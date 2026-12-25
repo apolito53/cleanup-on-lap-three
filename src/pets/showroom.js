@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { rig, pose, lights, mix } from '../cast.js';
+import { rig, pose, lights, mix, cartTemplate } from '../cast.js';
 import { pets } from '../rivals.js';
 
 const perPage = 4;
@@ -74,6 +74,36 @@ export class Showroom {
     nav.lastElementChild.onclick = () => turn(1);
     turn(0);
   }
+  model(id, seat) {
+    const key = id === 'bob' ? 'bob:' + seat : id;
+    if (!this.models.has(key)) {
+      const scene = new T.Scene();
+      lights(scene);
+      this.models.set(key, { scene, driver: rig(scene, seat, id) });
+    }
+    const m = this.models.get(key);
+    m.driver.frame.geometry = cartTemplate(seat).geometry;
+    return m;
+  }
+  preview(deck, character, seat) {
+    const m = this.model(character.id, seat);
+    m.button = deck.querySelector('button');
+    m.label = m.button.querySelector('strong');
+    m.label.textContent = character.name;
+    m.button.dataset.pet = character.id;
+    m.button.setAttribute(
+      'aria-label',
+      character.name + ' full cart view. Use left and right to rotate.',
+    );
+    m.button.setAttribute('aria-pressed', 'false');
+    m.angle = m.home = -0.34;
+    m.full = false;
+    m.mix = 0;
+    controls(m.button, m);
+    this.visible = [m];
+    if (this.canvas.parentNode !== deck) deck.prepend(this.canvas);
+    this.draw(performance.now() / 1000, 0);
+  }
   showPage(deck) {
     deck.replaceChildren(this.canvas);
     const start = starts[this.page];
@@ -81,13 +111,8 @@ export class Showroom {
     deck.dataset.count = roster.length;
     this.visible = roster.map((pet, j) => {
       const i = start + j;
-      if (!this.models.has(pet.id)) {
-        const scene = new T.Scene();
-        lights(scene);
-        const driver = rig(scene, i + 1, pet.id);
-        this.models.set(pet.id, { scene, driver, home: j % 2 ? -0.277 : 0.277 });
-      }
-      const m = this.models.get(pet.id);
+      const m = this.model(pet.id, i + 1);
+      m.home = j % 2 ? -0.277 : 0.277;
       const button = document.createElement('button');
       button.className = 'portrait';
       button.dataset.pet = pet.id;
@@ -136,7 +161,7 @@ export class Showroom {
       pose(m.driver, t);
       const angle = m.angle + (reduced ? 0 : 0.143 * Math.sin(t * 1.42));
       const pet = m.driver.pet;
-      const extent = pet === 'mira' ? 1.08 : 0.883;
+      const extent = pet === 'mira' ? 1.08 : pet === 'steve' ? 0.97 : 0.883;
       const size = mix(
         Math.max(pet === 'moose' ? 1.08 : 1, (extent * h) / w),
         Math.max(1.96, (1.69 * h) / w),

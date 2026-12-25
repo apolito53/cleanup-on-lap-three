@@ -1,6 +1,6 @@
 // Track coordinates: s is distance round the aisle, x is right of its center.
 import { course, L, patrols } from './courses.js';
-import { petSlots } from './rivals.js';
+import { character, petSlots } from './rivals.js';
 export { L };
 export const { at, signs, obstacles } = course();
 export const gates = obstacles.filter((o) => o.type === 'gift' && o.x === -6).map((o) => o.s);
@@ -66,9 +66,16 @@ const damp = (a, b, d) => a + (b - a) * (1 - exp(-dt * d));
 export function rng(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
-export function newRace(names = ['You'], seed = 31415, n = max(6, names.length), track = 'market') {
+export function newRace(
+  names = ['You'],
+  seed = 31415,
+  n = max(6, names.length),
+  track = 'market',
+  choices = [],
+) {
   const rnd = rng(seed),
-    rivals = petSlots(n - names.length, seed),
+    drivers = names.map((_, i) => character(choices[i]).id),
+    rivals = petSlots(n - names.length, seed, drivers),
     rs = [];
   const taken = new Set(names.map((name) => name.toLowerCase()));
   for (let id = 0; id < n; id++) {
@@ -87,7 +94,7 @@ export function newRace(names = ['You'], seed = 31415, n = max(6, names.length),
     rs.push({
       id,
       name,
-      ...(pet && { pet: pet.id }),
+      ...(human ? { driver: drivers[id] } : pet && { pet: pet.id }),
       bot: !human,
       x: [-1.2, 1.2, -4.1, 4.1][col],
       s: -row * 3.4 - (col > 1 ? 0 : 2.5),

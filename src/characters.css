@@ -1,0 +1,275 @@
+.face {
+  display: block;
+  aspect-ratio: 1;
+  background-image: url(data:image/webp;base64,@@PREVIEW_drivers@@);
+  background-size: 500% 300%;
+  background-repeat: no-repeat;
+}
+.ticket .face {
+  flex: none;
+  height: 2.4em;
+  border-radius: 0.32em;
+  background-color: #4f9dd8;
+  box-shadow: inset 0 0 0 2px #fff5;
+}
+#driverSelect {
+  position: absolute;
+  bottom: 4.25%;
+  left: 38.2%;
+  font-size: 2.33cqw;
+  width: 23.1%;
+  gap: 0.44em;
+  border-color: #ffdc50;
+  z-index: 1;
+  transform: rotate(-2.4deg);
+}
+#driverSelect small {
+  font-size: 0.425em;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+}
+#driverSelect:hover {
+  filter: brightness(1.17);
+}
+#tracks {
+  width: 34%;
+}
+@media (min-aspect-ratio: 4/3) {
+  #tracks strong {
+    font-size: 1.02em;
+  }
+  #tracks {
+    gap: 0.55em;
+  }
+  #driverSelect {
+    padding-right: 0.39em;
+    gap: 0.37em;
+  }
+}
+.seats {
+  display: flex;
+  gap: 12px;
+}
+.seats .ticket {
+  flex-shrink: 1;
+  min-width: 0;
+  gap: 0.4em;
+  font-size: clamp(13px, 3.85vw, 20px);
+}
+.seats #seat0 {
+  border-color: var(--gold);
+}
+.roster small {
+  display: block;
+  color: #a1e5ff;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#panel.picker {
+  width: min(1110px, 96vw, 164vh);
+  background: radial-gradient(ellipse at 15% 0%, #15539a, #0f2e5a 47%, #091b3e 85%);
+  padding: clamp(15px, 2.8vh, 30px) clamp(16px, 2.4vw, 27px) clamp(21px, 3.75vh, 36px);
+}
+.picker h2 {
+  white-space: nowrap;
+  padding-bottom: 0.39em;
+  font-size: min(5.3vw, 6.6vh, 56px);
+}
+.lineup {
+  display: grid;
+  grid-template-columns: 1.63fr 1fr;
+  gap: min(2.1vw, 3vh, 24px);
+}
+.portraits {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: min(1vw, 1.5vh, 13px);
+}
+.portraits button {
+  padding: 0;
+  border-radius: min(1.25vw, 1.9vh, 15px);
+  color: #eff8ff;
+  background: linear-gradient(145deg, #557fb0, #274775 60%, #16315d);
+  box-shadow:
+    inset 0 0 0 2px #a2d9ff57,
+    0 3px 0 1px #031533;
+  transition: transform 0.12s;
+}
+.portraits .face {
+  width: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.portraits strong {
+  display: block;
+  margin-top: -0.117em;
+  position: relative;
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  background: #071939;
+  padding: 0.13em 0 0.19em;
+  font: italic min(1.65vw, 2.67vh, 21px)/1 Race;
+  letter-spacing: 0.018em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.portraits button[aria-pressed='true'] {
+  background: radial-gradient(ellipse at 55% 45%, #fff7bd, #ffad1d 79%);
+  transform: scale(1.055) rotate(-2deg);
+  z-index: 1;
+  box-shadow:
+    0 0 0 3px #ffdc24,
+    0 5px 0 2px #ba5804,
+    0 9px 14px #031433bd;
+  outline: none;
+}
+.portraits button[aria-pressed='true'] strong {
+  background: #ffda24;
+  color: var(--ink);
+}
+.portraits button[aria-pressed='false']:hover {
+  box-shadow: 0 0 0 2px #63ecff;
+}
+#petDeck.spotlight {
+  grid-template-columns: 1fr;
+  min-width: 0;
+}
+#petDeck.spotlight .portrait {
+  height: 100%;
+}
+#petDeck .portrait[data-pet='steve'] {
+  --card: #9731af;
+  --bright: #fa93cc;
+  --halo: #fff7b6;
+}
+#petDeck.spotlight .portrait strong {
+  font-size: clamp(25px, min(3.78vw, 5.7vh), 47px);
+  background: linear-gradient(115deg, #0a1d44 71%, #162d5a 71%);
+  color: white;
+}
+.picker footer {
+  margin-top: clamp(16px, 3.5vh, 33px);
+}
+.picker #pick {
+  width: 37.4%;
+  white-space: nowrap;
+  font-size: min(3vw, 4.35vh, 33px);
+}
+@media (max-aspect-ratio: 4/3) {
+  #driverSelect,
+  #tracks {
+    font-size: min(3.12vw, 2.29vh);
+    width: 54%;
+    min-width: 0;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-3deg);
+    top: 45.6%;
+    bottom: unset;
+  }
+  #driverSelect {
+    top: 36.6%;
+  }
+  #driverSelect small {
+    font-size: 0.57em;
+  }
+}
+@media (max-aspect-ratio: 4/5) {
+  #driverSelect,
+  #tracks {
+    top: calc(19vh + 34vw);
+    width: 76%;
+    font-size: min(4.9vw, 2.27vh);
+  }
+  #driverSelect {
+    top: calc(10vh + 34vw);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #panel.picker {
+    width: min(94vw, 60vh, 590px);
+    padding: clamp(14px, 2vh, 24px) clamp(12px, 2vw, 18px) clamp(16px, 2.7vh, 24px);
+  }
+  .picker h2 {
+    font-size: min(7vw, 5vh, 43px);
+    padding-bottom: 0.56em;
+  }
+  .picker .close {
+    width: clamp(28px, 4.2vh, 37px);
+    top: 1.6vh;
+    right: 3vw;
+    font-size: 18px;
+  }
+  .lineup {
+    grid-template-columns: 1fr;
+    gap: clamp(13px, 2.35vh, 24px);
+  }
+  .portraits {
+    gap: min(2vw, 1.26vh, 13px);
+  }
+  .portraits button {
+    border-radius: min(2.2vw, 1.4vh);
+  }
+  .portraits strong {
+    font-size: min(3.2vw, 2.1vh, 20px);
+  }
+  #petDeck.spotlight {
+    grid-row: 1;
+    height: min(31vh, 63vw, 335px);
+  }
+  #petDeck.spotlight .portrait strong {
+    font-size: min(7.3vw, 3.7vh, 36px);
+  }
+  .picker footer {
+    flex-direction: column;
+    gap: 1vh;
+    margin-top: 2.3vh;
+  }
+  .picker footer span.guide {
+    font-size: min(3.6vw, 1.85vh, 17px);
+  }
+  .picker #pick {
+    width: 100%;
+    font-size: min(6.6vw, 3.6vh, 29px);
+    min-height: 39px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #panel.picker {
+    width: min(94vw, 143vh);
+    padding: 12px 15px 16px;
+  }
+  .picker h2 {
+    font-size: min(6.75vh, 29px);
+    padding-bottom: 0.44em;
+  }
+  .picker .close {
+    width: 28px;
+    top: 9px;
+    right: 12px;
+    font-size: 16px;
+  }
+  .picker footer {
+    margin-top: 15px;
+  }
+  .picker footer span.guide {
+    font-size: min(3.4vh, 15px);
+  }
+  .picker #pick {
+    font-size: min(4.6vh, 22px);
+    min-height: 31px;
+  }
+}
+
+@media (max-aspect-ratio: 1/1) and (min-aspect-ratio: 57/100) and (max-height: 950px) {
+  #petDeck.spotlight {
+    height: 25vh;
+  }
+  #panel.picker {
+    width: min(94vw, 58vh);
+  }
+  .picker .close {
+    right: 12px;
+    top: 12px;
+  }
+}
