@@ -272,10 +272,10 @@ const keyguide =
 function help(back = hidePanel) {
   modal(
     'How to play',
-    '<p>Three laps. The carts accelerate on their own. Get to checkout first.</p>' +
+    '<p>Circuits have three laps. Tours take you through three different zones once. The carts accelerate on their own.</p>' +
       (touch ? '<h3>Touch steering</h3>' + chooser + '<p id="steerHint"></p><hr>' : '') +
       keyguide +
-      '<hr><p><strong>Slide into a turn.</strong> Hold drift while steering, then release when the meter lights up. Drift off a ramp to flip and earn a landing boost.</p><p><strong>Reach for a rival.</strong> Tap grab beside a cart to swap items and send it spinning. Hold to grab the next racer in reach. Honk to send a goose back.</p><p><strong>Scare the staff.</strong> Honk just before a forklift, scrubber, penguin, crab or rubber duck hits you. Make it jump and get a boost. Give the horn a second to recharge.</p><p><strong>Take a field trip.</strong> Drift through the blue ice to keep your grip. Aim at the giant ducks on the pier to launch, then drift in midair to flip.</p><p><strong>Refill at a floating bag.</strong> Use your item first. Broken displays stay broken for all three laps.</p><p>On a gamepad, steer with the left stick. A drifts, B grabs, X uses an item, Y honks and the left trigger brakes. Esc pauses local races. Proximity chat starts on in race rooms. Allow the mic, then hold V to talk to nearby racers. After finishing, press C to switch between racers still on the track.</p><hr><h3>In the basket</h3><div class="itemgrid">' +
+      '<hr><p><strong>Slide into a turn.</strong> Hold drift while steering, then release when the meter lights up. Drift off a ramp to flip and earn a landing boost.</p><p><strong>Reach for a rival.</strong> Tap grab beside a cart to swap items and send it spinning. Hold to grab the next racer in reach. Honk to send a goose back.</p><p><strong>Scare the staff.</strong> Honk just before a moving obstacle hits you. Make it jump and get a boost. Give the horn a second to recharge.</p><p><strong>Take a field trip.</strong> Drift through the blue ice to keep your grip. Bounce off ducks, pufferfish or jellies and drift in midair to flip. On the Moon you get extra hang time. At recess, slip under the swings when they rise.</p><p><strong>Refill at a floating bag.</strong> Use your item first. Broken displays stay broken all race.</p><p>On a gamepad, steer with the left stick. A drifts, B grabs, X uses an item, Y honks and the left trigger brakes. Esc pauses local races. Proximity chat starts on in race rooms. Allow the mic, then hold V to talk to nearby racers. After finishing, press C to switch between racers still on the track.</p><hr><h3>In the basket</h3><div class="itemgrid">' +
       items.map((x, i) => '<div><b>' + x + '</b>' + details[i] + '</div>').join('') +
       '</div><div class="stack">' +
       btn('got', 'Got it', 0, 'gold') +
@@ -292,6 +292,12 @@ const previews = {
   frost: '@@PREVIEW_frost@@',
   pier: '@@PREVIEW_pier@@',
   warehouse: '@@PREVIEW_warehouse@@',
+  playground: '@@PREVIEW_playground@@',
+  park: '@@PREVIEW_park@@',
+  moon: '@@PREVIEW_moon@@',
+  stadium: '@@PREVIEW_stadium@@',
+  safari: '@@PREVIEW_safari@@',
+  candy: '@@PREVIEW_candy@@',
 };
 const linkedTrack = location.hash.match(/^#track-([a-z]+)$/)?.[1];
 let selected = course(hasCourse(linkedTrack) ? linkedTrack : get('track')),
@@ -315,6 +321,8 @@ function trackRow(road, canChoose = true) {
 }
 function chooseTrack(back, go = false, online = false) {
   const active = online ? course(lobby.track) : selected;
+  const collection = (road) => road.tour ? 2 : road.zones ? 1 : 0;
+  const categories = ['Classics', 'New circuits', '3-zone tours'];
   pickingForRoom = online;
   const leave = () => {
     pickingForRoom = false;
@@ -322,7 +330,9 @@ function chooseTrack(back, go = false, online = false) {
   };
   modal(
     go ? 'Race on…' : 'Pick a track',
-    '<div class="courses">' +
+    '<div class="collections" role="group" aria-label="Course type">' +
+      categories.map((title, i) => `<button data-collection="${i}">${title}</button>`).join('') +
+      '</div><div class="courses">' +
       courses
         .map((road) => {
           const line = road.outline
@@ -334,13 +344,13 @@ function chooseTrack(back, go = false, online = false) {
               : go && racingPets
                 ? g.rs.length
                 : road.grid;
-          const pace = road.id === 'warehouse' ? '~1 min/lap' : '~25 sec/lap';
-          return `<button class="course" data-track="${road.id}" style="--accent:${road.accent}" aria-pressed="${road === active}">
+          const pace = road.tour ? '~80 sec total' : road.id === 'warehouse' ? '~1 min/lap' : road.zones ? '~27 sec/lap' : '~25 sec/lap';
+          return `<button class="course" data-set="${collection(road)}" data-track="${road.id}" style="--accent:${road.accent}" aria-pressed="${road === active}">
       <span class="cover"><img alt="" src="data:image/webp;base64,${previews[road.id]}">
         <span class="route"><svg viewBox="-4 -4 108 108" aria-hidden="true"><polygon points="${line}"/></svg></span>
-        <b>${road === active ? 'Selected' : '0' + (road.index + 1)}</b>
+        <b>${road === active ? 'Selected' : String(road.index + 1).padStart(2, '0')}</b>
       </span>
-      <span class="details"><small>${road.tag} &nbsp; / &nbsp; 3 laps</small><strong>${road.name}</strong>
+      <span class="details"><small>${road.tag} &nbsp; / &nbsp; ${road.tour ? '3 zones' : '3 laps'}</small><strong>${road.name}</strong>
         <b>${field} racers &nbsp;•&nbsp; ${pace}</b><span>${road.tip}</span></span>
       </button>`;
         })
@@ -349,10 +359,18 @@ function chooseTrack(back, go = false, online = false) {
     leave,
   );
   $('panel').className = 'choose';
-  const chosen = $('panel').querySelector('[aria-pressed=true]');
-  chosen.focus({ preventScroll: true });
-  chosen.scrollIntoView({ block: 'nearest' });
-  for (const btn of $('panel').querySelectorAll('[data-track]')) {
+  const cards = [...$('panel').querySelectorAll('[data-track]')];
+  const buttons = [...$('panel').querySelectorAll('[data-collection]')];
+  const showSet = (index) => {
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', i === index));
+    for (const card of cards) card.hidden = Number(card.dataset.set) !== index;
+    $('panel').querySelector('.courses').classList.toggle('trio', index !== 0);
+    $('panel').scrollTop = 0;
+  };
+  buttons.forEach((button, i) => button.onclick = () => showSet(i));
+  showSet(collection(active));
+  cards.find((card) => card.getAttribute('aria-pressed') === 'true').focus({ preventScroll: true });
+  for (const btn of cards) {
     btn.onclick = () => {
       const next = course(btn.dataset.track);
       if (online) {
@@ -1408,7 +1426,7 @@ async function connect(type) {
         track: selected.id,
         driver: seats[0].id,
         look: savedLook(seats[0], 0),
-        version: 3,
+        version: 4,
         protocol: ROOM_PROTOCOL,
       });
     ws.onclose = () => failure('Lost connection. Check the room host and rejoin after the race.');

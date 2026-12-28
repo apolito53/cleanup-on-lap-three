@@ -1,10 +1,11 @@
-// Courses share distance units, three laps and cart handling. Their
+// Courses share distance units and cart handling. Their
 // geometry and hazards are read-only during play so concurrent rooms can race different routes.
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { warehouse, bulkLayout, bulkLanes } from './warehouse-route.js';
+import { trips, tripDefinition, tripPatrols } from './trips.js';
 export const L = 648;
 const { floor } = Math;
-function spline(points, length) {
+function spline(points, length, slides) {
   const curve = new CatmullRomCurve3(
     points.map((p) => new Vector3(...p)),
     true,
@@ -14,6 +15,14 @@ function spline(points, length) {
   const path = Array.from({ length: length + 1 }, (_, i) => {
     let p = curve.getPointAt(i / length).multiplyScalar(scale),
       d = curve.getTangentAt(i / length);
+    // The whole playground lane climbs and dives. Sample the same smooth
+    // profile for the carts, track mesh, rails, camera and height-dependent speed.
+    if (slides) for (const [start, end, height] of slides) {
+      if (i < start || i > end) continue;
+      const t = (i-start)/(end-start);
+      p.y += height * (1-Math.cos(2*Math.PI*t)) / 2;
+      d.y = height*Math.PI*Math.sin(2*Math.PI*t)/(end-start);
+    }
     return { x: p.x, y: p.y, z: p.z, u: -d.z, v: d.x, dy: d.y };
   });
   for (let i = 0; i <= length; i++) {
@@ -120,6 +129,7 @@ for (let s of [158, 330, 480, 624]) add(s, 0, 'lift', 2);
 
 // Each moving prop has one deterministic patrol for physics, HUD and replay.
 export const patrols = {
+  ...tripPatrols,
   cleaner: {
     rate: 1.49,
     width: 6.8,
@@ -368,10 +378,11 @@ const definitions = [
       return o;
     }),
   },
+  ...trips.map((trip,i)=>tripDefinition(trip,i,layout)),
 ];
 export const courses = definitions.map(({ points, ...data }, i) => {
   const { length = L, edge = 8, grid = 6 } = data;
-  const at = spline(points, length);
+  const at = spline(points, length, data.slides);
   const samples = Math.max(160, Math.ceil(length / 5));
   const path = Array.from({ length: samples }, (_, j) => at((j * length) / samples));
   const xs = path.map((p) => p.x),
@@ -387,7 +398,8 @@ export const courses = definitions.map(({ points, ...data }, i) => {
     edge,
     grid,
     length,
-    end: 3 * length,
+    end: data.tour ? length : 3 * length,
+    split: data.tour ? length / 3 : length,
     at,
     project,
     outline: path.map(project),

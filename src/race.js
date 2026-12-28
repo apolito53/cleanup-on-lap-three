@@ -61,9 +61,13 @@ export const botNames = [
 ];
 export const panicTime = 1.15;
 function patrol(o, t) {
+  // A chain eight units long sweeps through an arc, with a slower turn at each end.
+  if (o.type === 'swing') return 8 * sin(1.17 * sin(t * patrols.swing.rate + o.s));
   const motion = patrols[o.type];
   return motion ? sin(t * (o.rate ?? motion.rate) + o.s) * (o.width ?? motion.width) : o.x;
 }
+export const swingHeight = (x) => 9.1 - Math.sqrt(max(0, 64 - x * x));
+export const overhead = (o, t) => o.type === 'swing' && swingHeight(patrol(o, t)) > 2.65;
 // The authoritative event carries the starting point and escape direction.
 // Both a replay sample and a late network snapshot can reconstruct the same hop.
 export function objX(o, t, panic) {
@@ -178,6 +182,7 @@ export function newRace(
       flip: 0,
       land: 0,
       uses: 0,
+      leg: 0,
       done: 0,
       place: 0,
       zip: 0,
@@ -434,11 +439,14 @@ function scatter(g, r, o, gap, speed, edge) {
   if (r.warn <= 1e-9 || r.inv || gap < -0.42) return false;
   const eta = max(0, gap - 1.13) / max(1, speed);
   if (eta > 0.22 || eta >= r.warn) return false;
+  if (overhead(o, g.t + eta)) return false;
   const x = patrol(o, g.t);
   const forecast = clamp(r.x + r.u * eta, -edge, edge);
   if (abs(forecast - patrol(o, g.t + eta)) > o.r) return false;
   let dir = sign(x - r.x) || 1;
-  if (abs(x + dir * 4.4) > edge) dir *= -1;
+  // The swing's chains cannot reach the outermost lanes, even in a panic.
+  const limit = o.type === 'swing' ? patrols.swing.width : edge;
+  if (abs(x + dir * 4.4) > limit) dir *= -1;
   r.warn = 0;
   r.dodges++;
   r.boost = max(0.84, r.boost);
@@ -450,17 +458,17 @@ function scatter(g, r, o, gap, speed, edge) {
   g.panics[o.id] = e;
   return true;
 }
-function fly(g, r) {
+function fly(g, r, gravity = 19.8) {
   if (r.air && !r.done) {
     r.flight++;
     r.airtime = max(r.airtime, r.flight * dt);
   }
   if (r.air || r.y > 0) {
-    r.vy -= 19.8 * dt;
+    r.vy -= gravity * dt;
     r.y += r.vy * dt;
     if (r.stunt) {
       // A last-second trick should complete before the wheels plant.
-      const left = (r.vy + Math.sqrt(max(0, r.vy * r.vy + 39.6 * r.y))) / 19.8;
+      const left = (r.vy + Math.sqrt(max(0, r.vy * r.vy + 2 * gravity * r.y))) / gravity;
       r.flip = min(1, r.flip + dt * max(1 / 0.69, (1 - r.flip) / max(dt, left)));
     }
     if (r.y <= 0) {
@@ -479,14 +487,22 @@ function fly(g, r) {
     }
   }
 }
+// A bump can push a cart forward across a gate, or back over a gate it just
+// reached. Remember each intermediate crossing once, including in replays.
+function checkGate(g, r, road) {
+  const leg = floor(r.s / road.split);
+  if (leg <= r.leg || leg >= 3) return;
+  r.leg = leg;
+  const label = road.tour ? road.zones[leg].toUpperCase() : leg === 1 ? 'LAP 2' : 'FINAL LAP!';
+  send(g, 'lap', r, label, 4);
+}
 function drive(g, r, road, input, leader, strength = 1) {
   const { length, edge, end } = road,
-    old = r.s,
-    lap = floor(old / length);
+    old = r.s;
   r.spill += dt;
   for (let k of timers) r[k] = max(0, r[k] - dt);
   if (r.done) {
-    fly(g, r);
+    fly(g, r, road.gravity);
     r.drift = false;
     r.charge = r.draft = 0;
     r.v = damp(r.v, 0, 3);
@@ -562,6 +578,7 @@ function drive(g, r, road, input, leader, strength = 1) {
   const extra = min(4, gap * 0.13),
     fast = (r.bot ? 24.2 + r.bias * 1.45 : 26.65) + extra;
   let top = fast + 13.4 * min(1, r.boost * 3) + r.draft * 3.96;
+  if (road.slides) top += max(-3.5, -f.dy * 38);
   if (r.bot && g.pace != null) {
     // Recover a runaway pack on the long straights. Fade the assist by the finish.
     const behind = g.pace - r.s;
@@ -615,7 +632,7 @@ function drive(g, r, road, input, leader, strength = 1) {
   }
   const travel = (dt * r.v) / clamp(1 - f.k * r.x, 0.82, 1.2);
   r.s += travel;
-  fly(g, r);
+  fly(g, r, road.gravity);
   if (!r.air && r.y < 0.65) {
     // Only a honk can interact with objects beyond the contact distance.
     const range = 1.13 + (r.warn ? 0.22 * max(1, travel / dt) : 0);
@@ -627,6 +644,7 @@ function drive(g, r, road, input, leader, strength = 1) {
       }
       const x = objX(o, g.t);
       if (
+        overhead(o, g.t) ||
         g.broken[o.id] ||
         abs(r.x - x) > o.r ||
         gap > (o.type === 'ramp' ? 0.45 : 1.13)
@@ -657,8 +675,8 @@ function drive(g, r, road, input, leader, strength = 1) {
         send(g, 'smash', r, road.smash, 8, -1, o.x, o.s);
       } else if (patrols[o.type] && !r.inv) {
         const d = sign(r.x - x) || 1;
-        if (o.type === 'duck') {
-          // The squeaky toy is a trampoline. Leave enough time to chain a flip.
+        if (o.type === 'duck' || o.type === 'jelly' || o.type === 'puffer') {
+          // Bounce off these obstacles with enough airtime to chain a flip.
           r.air = 1;
           r.inv = 0.45;
           r.vy = 11.45;
@@ -682,8 +700,7 @@ function drive(g, r, road, input, leader, strength = 1) {
     g.finish.push(r.id);
     r.place = g.finish.length;
     send(g, 'finish', r, 'CHECKED OUT!', 6);
-  } else if (lap >= 0 && floor(r.s / length) > lap)
-    send(g, 'lap', r, lap === 0 ? 'LAP 2' : 'FINAL LAP!', 4);
+  } else checkGate(g, r, road);
 }
 export function advance(g, masks = [], strengths) {
   if (g.end) return;
@@ -741,6 +758,7 @@ export function advance(g, masks = [], strengths) {
           hit = rear.v - front.v;
         rear.s -= ds * 0.82;
         front.s += ds * 0.18;
+        checkGate(g, front, road);
         if (hit > 0) {
           rear.v -= hit * 0.49;
           front.v += hit * 0.53;
@@ -756,7 +774,7 @@ export function advance(g, masks = [], strengths) {
       }
     }
   const humans = g.rs.filter((r) => !r.bot),
-    timeScale = road.length / L;
+    timeScale = road.split / L;
   if (
     g.finish.length === g.rs.length ||
     (humans.length &&

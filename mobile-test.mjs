@@ -40,7 +40,8 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.setDefaultTimeout(60000);
-  await page.goto(origin);
+  const trip = process.argv.includes('--trip');
+  await page.goto(origin + (trip ? '#track-playground' : ''));
   let state;
   async function startRoom() {
     await page.tap('#party');
@@ -54,7 +55,7 @@ try {
       if (msg.type === 'state') state = msg.q;
     });
     await once(guest, 'open');
-    guest.send(JSON.stringify({ type: 'join', name: 'Observer', code, version: 2 }));
+    guest.send(JSON.stringify({ type: 'join', name: 'Observer', code, version: trip ? 4 : 2 }));
     await page.tap('#startNet');
     await page.waitForSelector('#touch.playing [data-k="8"]');
   }
@@ -68,6 +69,8 @@ try {
   const touch = (type, ...touchPoints) =>
     cdp.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints });
   async function check(mask, label, turn) {
+    // Chromium may coalesce a touchmove until the next rendering frame.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
     const { lit, axis } = await page.locator('#touch').evaluate((controls) => ({
       lit: [...controls.querySelectorAll('.held')].reduce((n, b) => n | Number(b.dataset.k), 0),
       axis: Number(controls.querySelector('#joystick').getAttribute('aria-valuenow')),
