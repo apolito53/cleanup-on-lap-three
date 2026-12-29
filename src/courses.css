@@ -306,3 +306,84 @@
   outline: 3px solid white;
   outline-offset: 2px;
 }
+
+/* Keep every destination one tap away from the current collection. */
+.collections {
+  display: flex;
+  gap: clamp(5px, 1.1vw, 14px);
+  margin-bottom: clamp(12px, 2vh, 22px);
+}
+.collections button {
+  border: 2px solid #5587b7;
+  background: #091d40;
+  padding: 5px 9px;
+  border-radius: 12px;
+  min-height: 45px;
+  color: #f4faff;
+  font: clamp(14px, 2.1vw, 23px)/1.05 Race;
+  text-transform: uppercase;
+  flex: 1;
+  box-shadow: 0 3px #051635;
+}
+.collections button[aria-pressed='true'] {
+  background: linear-gradient(#ffe65d, #ffb51f);
+  color: #091736;
+  border-color: #ffec88;
+}
+.course[hidden] {
+  display: none;
+}
+#panel.choose .close {
+  width: 44px;
+  height: 44px;
+}
+@media (min-width: 960px) {
+  .courses.trio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 560px) and (max-width: 959px) {
+  .courses.trio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .trio .course {
+    flex-direction: column;
+  }
+  .trio .course .cover {
+    width: 100%;
+    border: 0;
+    border-bottom: 3px solid var(--accent);
+  }
+  .trio .course img {
+    position: static;
+    height: auto;
+    max-height: 26vh;
+  }
+  .trio .course .details {
+    font-size: clamp(17px, 2.65vw, 23px);
+  }
+}
+@media (max-height: 440px) {
+  .choose h2 {
+    font-size: 26px;
+    padding-bottom: 0.35em;
+  }
+  .collections {
+    margin: 4px 0 12px;
+  }
+  .collections button {
+    min-height: 40px;
+  }
+  .trio .course .details {
+    gap: 3px;
+  }
+  .trio .course img {
+    max-height: 21vh;
+  }
+}
+@media (max-width: 480px) {
+  .collections button {
+    padding: 4px 2px;
+    font-size: clamp(12px, 3.7vw, 17px);
+  }
+}

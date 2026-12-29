@@ -1,6 +1,6 @@
 # Cleanup on Lap Three!
 
-Race a rocket-powered shopping cart on four different three-lap circuits. The store provides the cart. You provide the liability.
+Race a rocket-powered shopping cart on seven three-lap circuits and three continuous tours. The store provides the cart. You provide the liability.
 
 ## Play online
 
@@ -34,6 +34,18 @@ Choose **Change track** on the title screen, then hit **Quick race** or **Split 
 - **Pier Pressure** runs along the carnival boardwalk. The crabs are hostile. Hit a giant rubber duck and hold drift in the air to turn the impact into a flip and a landing boost.
 - **Bulk Velocity** sends twelve carts through Club 53. Launch over forklifts on the paired ramps, climb to cold storage, then race down past the loading docks to the $1.50 hot dog. Laps take about a minute. Use `#track-warehouse` to select it for one visit.
 
+Under **New circuits**, each race lasts three laps of roughly 27 seconds each.
+
+- **Recess Rush** has swinging seats, kickballs, spinning roundabouts and two rainbow slides. Drive under a seat at the top of its swing. Use `#track-playground`.
+- **Picnic Panic** winds past picnic tables and across the duck pond to an autumn grove. Watch for geese and flying discs. Use `#track-park`.
+- **Moon Bounce** gives you low-gravity jumps over lunar rovers and little green pilots. Use `#track-moon`.
+
+Under **3-zone tours**, drive the whole route once. Two timing gates divide the race into three legs. The display shows your current zone and progress to the next gate. A tour takes roughly 80 seconds.
+
+- **Triple Play** takes you from soccer to baseball to football. Dodge a different ball on each field. Use `#track-stadium`.
+- **Zoo Zoom** visits the savanna, jungle and aquarium. Hit a pufferfish in the tunnel for a bounce. Use `#track-safari`.
+- **Sugar Summit** climbs from Lollipop Lawn through Cocoa Canyon to the cake castles of Frosting Heights. Use `#track-candy`.
+
 In multiplayer the host selects a track in the lobby. Between races, choose **Room → Change track** and start again with the same invite. The replay always uses the track you just raced.
 
 ## Meet the pets
@@ -42,7 +54,7 @@ Choose **Pets** from the title screen. Page through the portraits with the chevr
 
 Turn on **Costume party** in the gallery to preview the pets in their staff picks. **Race the pets** then dresses every computer-controlled pet while you race in your own outfit. This setting leaves ordinary races and online rooms alone.
 
-The pets drive the first available bot carts in every mode. They use the usual bot decisions and share the same rules for grabs, items and collisions. The race host picks the lineup once, so everyone sees the same drivers through the finish and replay. The race seed rotates the starting order. Regular races start with at least six carts on the original tracks and twelve at Club 53. Bots skip any pet a player has already picked. A full human grid stays human.
+The pets drive the first available bot carts in every mode. They use the usual bot decisions and share the same rules for grabs, items and collisions. The race host picks the lineup once, so everyone sees the same drivers through the finish and replay. The race seed rotates the starting order. Regular races start with at least six carts on the original three tracks, eight on new circuits and tours, and twelve at Club 53. Bots skip any pet a player has already picked. A full human grid stays human.
 
 ## Windows app
 
@@ -56,8 +68,8 @@ is ready for the group.
 
 From a checkout, run `npm ci` and `npm run build` first. Open **Cleanup-on-Lap-Three.html** in a browser with WebGL 2. The art, music, game engine and sound effects are all in that file. If the page opens in a file previewer, download it and open the local copy in a browser.
 
-- **Quick race** puts you on the grid with five bots, or eleven at Club 53.
-- **Split screen** puts two players in the same race with four bots, or ten at Club 53. Use one keyboard or connect controllers. With one controller, the keyboard drives player one and the pad drives player two.
+- **Quick race** puts you on the grid with five bots on the original three tracks, seven on new circuits and tours, or eleven at Club 53.
+- **Split screen** puts two players in the same race with four bots on the original three tracks, six on new circuits and tours, or ten at Club 53. Use one keyboard or connect controllers. With one controller, the keyboard drives player one and the pad drives player two.
 - **Race room** supports 2–12 racers. On one Wi-Fi network, the host extracts this folder and runs `node serve.cjs` with Node.js 20 or newer. Open the printed address, create a room, then copy its invite. See [ROOM.md](ROOM.md) for network help or your own HTTPS host.
 
 ## Optional self-hosting for different houses
@@ -124,6 +136,7 @@ npm ci
 npm run build
 npm test
 node warehouse-test.mjs
+node trip-test.mjs
 node server-test.mjs
 node friends-test.mjs
 node hosted-test.mjs
@@ -131,7 +144,7 @@ node hosted-test.mjs
 
 After building, run `node garage-test.mjs` with Playwright and Chromium to check touch, keyboard, gamepad, saved looks, racing cards, shared previews, separate seats and costume party mode. When adding or reordering parts or changing their models, run `node goods.mjs` with Playwright, Chromium and sharp to regenerate the transparent thumbnail sheet, then rebuild. Normal builds use the checked-in sheet.
 
-After building, run `node mobile-test.mjs` with Playwright and Chromium to check both touch steering modes. The test compares controls on an emulated phone with the inputs and turn strength observed by a second racer in a local room.
+After building, run `node mobile-test.mjs` with Playwright and Chromium to check both touch steering modes. Add `--trip` to race on Recess Rush. The test compares controls on an emulated phone with the inputs and turn strength observed by a second racer in a local room.
 
 ### Vercel
 
@@ -141,7 +154,7 @@ Rooms are temporary and run in memory in a single region. Connections can land o
 
 ### Simulation
 
-The shared simulation in `src/race.js` advances at 60 Hz. Both the room host and the local game use it. Room clients receive 20 updates a second. The renderer interpolates those snapshots and the replay footage. The warehouse test times all 36 laps in a race with twelve scripted drivers. The server tests include a full race, a new round and a separate 12-player warehouse room. Append `--quick` to skip the real-time finish.
+The shared simulation in `src/race.js` advances at 60 Hz. Both the room host and the local game use it. Room clients receive 20 updates a second. The renderer interpolates those snapshots and the replay footage. The trip test runs twelve scripted drivers per track and checks gate crossings, jump timing and moving hazards. The warehouse test times all 36 laps in a race with twelve scripted drivers. The server tests include a full race, a new round and a separate 12-player warehouse room. Append `--quick` to skip the real-time finish.
 
 After changing a driver model, run `node portraits.mjs` with Playwright and Chromium to refresh the character portraits, then rebuild.
 

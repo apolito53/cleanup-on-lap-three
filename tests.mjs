@@ -442,7 +442,7 @@ check('the only finisher can win a trophy and immediately lose it to HR', () => 
 });
 
 check('each route closes and fits the minimap, including the starting grid', () => {
-  assert.equal(new Set(courses.map((c) => c.id)).size, 4);
+  assert.equal(new Set(courses.map((c) => c.id)).size, 10);
   for (const road of courses) {
     assert.deepEqual(road.at(-3.25), road.at(road.length - 3.25));
     assert.equal(road.obstacles.length, new Set(road.obstacles.map((o) => o.id)).size);

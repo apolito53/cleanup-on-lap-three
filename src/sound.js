@@ -600,7 +600,7 @@ export class Sound {
     )
       return;
     const now = this.ac.currentTime,
-      { length } = course(g.track),
+      { length, split } = course(g.track),
       local = ids.map((id) => g.rs[id]).filter(Boolean);
     if (!local.length) return;
     if (this.mode === 'race') {
@@ -613,7 +613,7 @@ export class Sound {
       }
       this.lastT = g.t;
       this.go = g.t >= 0;
-      if (local.some((r) => r.s >= 2 * length)) this.fast = true;
+      if (local.some((r) => r.s >= 2 * split)) this.fast = true;
       if (this.go && now >= this.roll) {
         const speed = Math.max(...local.map((r) => r.v)),
           v = clamp(speed / 36);

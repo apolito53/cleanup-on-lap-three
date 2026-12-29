@@ -84,6 +84,38 @@ try {
     assert.deepEqual((await updated.read('state')).q, q);
     updated.close();
     preview.close();
+    // A warehouse-capable guest can still play the classic tracks, but
+    // everyone must understand the new course before the host can switch.
+    const captain = await dial();
+    const guestV3 = await dial();
+    const current = { version: 4, protocol: ROOM_PROTOCOL };
+    captain.post('create', { ...current, track: 'market' });
+    const invite = (await captain.read('lobby')).code;
+    guestV3.post('join', { version: 3, protocol: ROOM_PROTOCOL, code: invite });
+    await captain.read('lobby', (m) => m.track === 'market' && m.players.length === 2);
+    captain.post('track', { track: 'safari' });
+    await assert.rejects(captain.read('lobby'), /refresh and rejoin/);
+    guestV3.close();
+    await captain.read('lobby', (m) => m.track === 'market' && m.players.length === 1);
+    const guestV4 = await dial();
+    guestV4.post('join', { ...current, code: invite });
+    await captain.read('lobby', (m) => m.players.length === 2);
+    captain.post('track', { track: 'safari' });
+    for (const ws of [captain, guestV4])
+      await ws.read('lobby', (m) => m.track === 'safari' && m.code === invite);
+    const outdated = await dial();
+    outdated.post('join', { version: 3, protocol: ROOM_PROTOCOL, code: invite });
+    await assert.rejects(outdated.read('lobby'), /refresh/i);
+    outdated.close();
+    captain.post('start');
+    const tourGrid = (await captain.read('state')).q;
+    assert.equal(tourGrid.track, 'safari');
+    assert.equal(tourGrid.rs.length, 8);
+    assert.equal(tourGrid.rs.filter((r) => r.bot).length, 6);
+    assert.deepEqual((await guestV4.read('state')).q, tourGrid);
+    guestV4.close();
+    captain.close();
+    console.log('Tour selection, v3 compatibility guard and synchronized eight-cart grid passed.');
     await assert.rejects(dial(APP_ORIGIN, 'preview.example'), /403/);
     await assert.rejects(dial(APP_ORIGIN, undefined, endpoint + '/other'), /403/);
     for (const from of ['null', 'http://tauri.localhost', APP_ORIGIN + ':1234', APP_ORIGIN + '.evil'])

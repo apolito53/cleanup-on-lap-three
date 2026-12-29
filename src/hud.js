@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { colors, PI, clamp, abs, min, max, sin, cos } from './cast.js';
-import { near, rank, diff, items, objX } from './race.js';
+import { near, rank, diff, items, objX, overhead } from './race.js';
 import { course } from './courses.js';
 const ink = '#081635',
   white = '#fffdf2',
@@ -35,7 +35,7 @@ function danger(g, r) {
   return movers.some((o) => {
     if (g.panics?.[o.id]) return false;
     const eta = (diff(o.s - r.s, length) - 1.13) / r.v;
-    if (eta < 0 || eta > 0.56) return false;
+    if (eta < 0 || eta > 0.56 || overhead(o, g.t + eta)) return false;
     const x = objX(o, g.t + eta);
     return abs(x - r.x - r.u * eta * 0.78) < o.r + 0.43;
   });
@@ -266,7 +266,7 @@ function tags(c, q, r, cam, w, h, target) {
   }
 }
 function map(c, g, r, x, y, w, h) {
-  const { at, outline, project } = course(g.track);
+  const { at, outline, project, tour, split } = course(g.track);
   const plot = ([u, v]) => [x + w * u, y + h * v];
   c.save();
   c.lineJoin = 'round';
@@ -279,6 +279,12 @@ function map(c, g, r, x, y, w, h) {
   c.lineWidth = 4;
   c.strokeStyle = '#f8ffffab';
   c.stroke();
+  if (tour) {
+    for (let i=1;i<=3;i++) {
+      let [u,v] = plot(project(at(i*split)));
+      disc(c, u, v, i===3 ? 6 : 4, i===3 ? white : gold, 1.6);
+    }
+  }
   for (let b of [...g.rs.filter((a) => a !== r), r]) {
     let [u, v] = plot(project(at(b.s, b.x)));
     if (b === r) disc(c, u, v, 8.7, white, 2);
@@ -330,7 +336,8 @@ export class HUD {
       let r = g.rs[id],
         t = g.t,
         n = standings.indexOf(r) + 1,
-        lap = clamp(1 + Math.floor(r.s / course(g.track).length), 1, 3),
+        road = course(g.track),
+        lap = clamp(1 + max(r.leg ?? 0, Math.floor(r.s / road.split)), 1, 3),
         target = spectator ? null : near(g, r);
       if (replay) {
         let tick = t * 3;
@@ -385,7 +392,7 @@ export class HUD {
       write(c, ordinal(n).slice(String(n).length).toUpperCase(), 63, 38, 17, gold);
       write(
         c,
-        (small ? '' : 'LAP ') + lap + '/3',
+        (small ? '' : road.tour ? 'LEG ' : 'LAP ') + lap + '/3',
         small ? 106 : 121,
         45,
         26,
@@ -400,6 +407,18 @@ export class HUD {
         write(c, 'P' + (i + 1), 39, 94, 19, ink);
       }
       if (!small) write(c, clock(t), 20, 97, 18, white, 4, 'left', 'UI');
+      if (road.tour && !spectator) {
+        const y = small ? (pair ? 117 : 86) : 124;
+        const width = small ? 122 : 151;
+        chip(c, 18, y-10, width, 32, '#0a1839de');
+        write(c, road.zones[lap-1].toUpperCase(), 18 + width/2, y+1, 18, white, 0, 'center', 'Race', width-10);
+        const segment = (width-16)/3;
+        for (let i=0;i<3;i++) {
+          const x=24+i*(segment+2);
+          rect(c,x,y+14,segment,4,'#36507d');
+          rect(c,x,y+14,segment*clamp(r.s/road.split-i,0,1),4,gold);
+        }
+      }
       const ix = w - edge - (small ? 129 : 176);
       chip(c, ix, 17, small ? 128 : 175, 57, r.item < 0 ? '#223555df' : '#112443f5', white, 2);
       disc(c, ix + 24, 45, 23, r.item < 0 ? '#506278' : gold, 2);

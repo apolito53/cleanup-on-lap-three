@@ -295,8 +295,27 @@ export class Stage {
   select(id) {
     const road = course(id);
     if (this.market?.road === road) return;
-    // Keep one lazy world per track. Cars, particles and the GL context are shared.
-    if (this.market) this.scene.remove(this.market.root);
+    // Avoid retaining a whole park, zoo, candy kingdom etc. on a tablet.
+    // Dispose the outgoing trip's private resources. The template geometry,
+    // vertex-colour materials and shadow texture are shared with the garage.
+    if (this.market) {
+      this.scene.remove(this.market.root);
+      if (this.market.road.zones) {
+        const geometries = new Set(), materials = new Set();
+        this.market.root.traverse((obj) => {
+          if (!obj.isMesh && !obj.isSprite || obj.material === sm) return;
+          if (obj.isMesh) geometries.add(obj.geometry);
+          if (!obj.material.vertexColors) materials.add(obj.material);
+        });
+        for (const geometry of geometries) geometry.dispose();
+        for (const material of materials) {
+          material.map?.dispose();
+          material.dispose();
+        }
+        this.worlds.delete(this.market.road.id);
+      }
+    }
+    this.scene.background.set(0xb0e7fb);
     if (!this.worlds.has(road.id)) {
       const root = group();
       const world = market(root, road);
@@ -459,6 +478,7 @@ export class Stage {
             ? d < 1.2 && d > -38
             : d > (q.panics?.[o.id] ? -4.4 : -0.71) && d < 76);
       }
+      this.market.camera?.(cam,scene,r.s);
       gpu.render(scene, cam);
     }
   }

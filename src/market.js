@@ -20,6 +20,7 @@ import {
 } from './cast.js';
 import { rng, diff, objX } from './race.js';
 import { patrols } from './courses.js';
+import { tripWorld, tripProp, rigProp, moveProp } from './trip-world.js';
 import { warehouseHall } from './warehouse.js';
 import { outdoors, mascot, display } from './outdoors.js';
 const rand = rng(53),
@@ -258,8 +259,9 @@ export function market(scn, road) {
   const put = place.bind(null, at),
     strip = ribbon.bind(null, at);
   const bulk = road.id === 'warehouse';
-  const outside = road.id === 'frost' || road.id === 'pier';
-  let ambient;
+  const trip = !!road.zones;
+  const outside = trip || road.id === 'frost' || road.id === 'pier';
+  let ambient, camera;
 
   const base = group(scn),
     pieces = [],
@@ -338,7 +340,9 @@ export function market(scn, road) {
       }
     }
   }
-  if (bulk) {
+  if (trip) {
+    camera = tripWorld({ base,road,pieces,paint,put,strip,turnSigns,board });
+  } else if (bulk) {
     warehouseHall({ base, road, pieces, arches, paint, board, put, strip, placard, turnSigns });
   } else if (outside) {
     ambient = outdoors({ base, road, pieces, paint, board, put, strip, turnSigns });
@@ -419,7 +423,7 @@ export function market(scn, road) {
   for (let [i, [s, name, col]] of standardSigns.entries()) {
     let z = put(group(base), s),
       steelwork = group(z),
-      w = i ? 12.95 : 16.9;
+      w = i ? 12.95 : edge * 2 + .9;
     arches.push({ s, g: z });
     if (!outside)
       for (let k of [-1, 1]) {
@@ -432,21 +436,21 @@ export function market(scn, road) {
     const height = outside ? 8.35 : 6.59;
     if (outside) {
       for (const k of [-1, 1]) {
-        box(steelwork, ink, k * 8.94, 4.06, 0, 0.34, 8.7, 0.35);
+        box(steelwork, ink, k * (edge + 0.94), 4.06, 0, 0.34, 8.7, 0.35);
         box(
           steelwork,
           road.id === 'frost' ? 0x17dcff : 0xff5353,
-          k * 8.94,
+          k * (edge + 0.94),
           4.16,
           0.14,
           0.19,
           8.35,
           0.17,
         );
-        bar(steelwork, ink, [k * 8.94, 5.9, 0], [k * 6.3, 8.35, 0], 0.12);
-        bead(steelwork, 0xffe256, k * 8.94, 8.76, 0, 0.4);
+        bar(steelwork, ink, [k * (edge + 0.94), 5.9, 0], [k * 6.3, 8.35, 0], 0.12);
+        bead(steelwork, 0xffe256, k * (edge + 0.94), 8.76, 0, 0.4);
       }
-      box(steelwork, ink, 0, height, 0, 18, 0.22, 0.24);
+      box(steelwork, ink, 0, height, 0, edge*2+2, 0.22, 0.24);
       for (let k = -7; k <= 7; k++)
         bead(steelwork, k % 2 ? 0xffff95 : 0xff8654, (k * w) / 15, height + 1.16, 0, 0.115);
     }
@@ -486,7 +490,8 @@ export function market(scn, road) {
   for (let kind of new Set(obstacles.map((o) => o.type))) {
     if (kind === 'zip' || kind === 'ramp') continue;
     let g = group();
-    if (outside && kind === 'stack') display(g, road.id);
+    if (trip && kind !== 'gift') tripProp(g, road.id, kind);
+    else if (outside && kind === 'stack') display(g, road.id);
     else if (outside && kind !== 'gift') mascot(g, kind);
     else if (kind === 'stack') {
       box(g, 0xe1a973, 0, 0.159, 0, 2.4, 0.3, 1.28);
@@ -545,6 +550,7 @@ export function market(scn, road) {
     }
     bake(g, false);
     if (kind === 'gift') g.add(new T.Mesh(starBox, starM));
+    else if (trip) rigProp(g,kind);
     templates[kind] = g;
   }
   for (let o of obstacles) {
@@ -580,15 +586,18 @@ export function market(scn, road) {
   }
   return {
     props,
+    camera,
     arches,
     put,
     road,
     update(q, views, replay = false, events = []) {
       ambient?.(q);
-      for (let p of pieces)
+      for (let p of pieces) {
         p.g.visible = views.some(
-          (r) => Math.abs(diff(p.s - r.s - (replay ? -24 : 25), length)) < (bulk ? 106 : 79),
+          (r) => Math.abs(diff(p.s - r.s - (replay ? -24 : 25), length)) < (bulk || trip ? 106 : 79),
         );
+        if (p.g.visible && p.motion) for (const move of p.motion) move(q.t);
+      }
       for (let { o, g, alarm } of props) {
         if (alarm) alarm.visible = false;
         g.visible =
@@ -613,7 +622,14 @@ export function market(scn, road) {
             bounce = arc(0.335, 0.186);
           const y = (lift ? 1.48 : 2.07) * jump + 0.28 * bounce;
           put(g, o.s, x, y, reverse ? PI : 0);
-          if (o.type === 'penguin') {
+          if (o.type === 'swing') {
+            // A horn sends the seat up the same arc while the anchors stay put.
+            put(g,o.s,x);
+            moveProp(g,o.type,q.t,o.s,x,dir);
+            continue;
+          }
+          if (trip) moveProp(g,o.type,q.t,o.s,x,dir);
+          else if (o.type === 'penguin') {
             g.rotation.y += dir * 1.04;
             g.rotation.z += 0.14 * sin(q.t * 8 + o.s);
             g.position.y += 0.08 + 0.1 * Math.abs(sin(q.t * 6 + o.s));
